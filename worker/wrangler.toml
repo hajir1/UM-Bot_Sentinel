@@ -1,0 +1,6 @@
+name = "um-web-monitor-telegram"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+GITHUB_REPO = "OWNER/REPOSITORY"

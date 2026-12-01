@@ -1,0 +1,94 @@
+name: Monitor Web UM
+
+on:
+  schedule:
+    # Waktu GitHub dalam UTC. WIB = UTC + 7.
+    - cron: '0 23 * * *'        # 06:00 WIB harian -> mode lengkap, Tier 1
+    - cron: '0 18 * * 6'        # Minggu 01:00 WIB -> mode penuh, Tier 1
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Mode pengecekan'
+        type: choice
+        options: [lengkap, cepat, penuh]
+        default: lengkap
+      tier:
+        description: 'Tier (kosong = semua situs)'
+        type: string
+        required: false
+        default: ''
+      only:
+        description: 'Opsional: nama situs saja, pisah koma (mis. FT,FIK). Kosong = semua'
+        type: string
+        required: false
+        default: ''
+      trigger:
+        description: 'Pemicu run (mis. telegram:@username)'
+        type: string
+        required: false
+        default: manual
+
+concurrency:
+  group: monitor-web-um
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # untuk menyimpan data dashboard ke branch "data"
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300   # crawl penuh bisa lama; batas GitHub 360 menit
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Ambil data laporan sebelumnya (untuk perbandingan & riwayat)
+        run: |
+          mkdir -p reports
+          if git fetch --depth 1 origin data 2>/dev/null; then
+            git show FETCH_HEAD:data.json > reports/data.json || rm -f reports/data.json
+            git show FETCH_HEAD:history.json > reports/history.json || rm -f reports/history.json
+          fi
+
+      - name: Cek semua website & kirim laporan
+        env:
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '0 23 * * *' && 'lengkap' || 'penuh') }}
+          TIER: ${{ github.event_name == 'schedule' && '1' || inputs.tier }}
+          ONLY: ${{ inputs.only }}
+          TRIGGER: ${{ github.event_name == 'workflow_dispatch' && inputs.trigger || (github.event.schedule == '0 23 * * *' && 'jadwal-harian' || (github.event.schedule == '0 18 * * 6' && 'jadwal-mingguan' || 'manual')) }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MONITOR_HEADER: ${{ secrets.MONITOR_HEADER }}
+        run: node src/index.js
+
+      - name: Simpan data dashboard ke branch "data"
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f reports/data.json ] || exit 0
+          D=$(mktemp -d)
+          cp reports/data.json "$D"/
+          [ -f reports/history.json ] && cp reports/history.json "$D"/
+          cd "$D"
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Data laporan $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+
+      - name: Simpan laporan sebagai artifact (30 hari)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: laporan-${{ github.run_number }}
+          path: reports/
+          retention-days: 30

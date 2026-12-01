@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor Web UM</title>
+<style>
+:root{
+  --bg:#f4f6fa;--panel:#fff;--ink:#16202f;--muted:#5d6b80;--line:#e3e8ef;--soft:#eef2f7;
+  --brand:#1f3a68;--brand-ink:#fff;--accent:#f2a900;
+  --ok:#1a7f4b;--ok-bg:#e3f4ea;--warn:#9a6700;--warn-bg:#fff4d6;--bad:#b42318;--bad-bg:#fde7e4;--high:#c2410c;--high-bg:#ffedd5;--low:#475569;--low-bg:#eef1f5;--blue:#1f4e79;--blue-bg:#ddebf7;
+  --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e141d;--panel:#151d29;--ink:#e6ebf2;--muted:#94a3b8;--line:#253246;--soft:#1b2534;
+  --brand:#2a4c86;--ok:#4ade80;--ok-bg:#12301f;--warn:#facc15;--warn-bg:#352b0b;--bad:#f87171;--bad-bg:#3b1414;--high:#fb923c;--high-bg:#3a210d;--low:#a3b1c4;--low-bg:#1e2938;--blue:#93c5fd;--blue-bg:#13263f;
+  --shadow:none;color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e141d;--panel:#151d29;--ink:#e6ebf2;--muted:#94a3b8;--line:#253246;--soft:#1b2534;
+  --brand:#2a4c86;--ok:#4ade80;--ok-bg:#12301f;--warn:#facc15;--warn-bg:#352b0b;--bad:#f87171;--bad-bg:#3b1414;--high:#fb923c;--high-bg:#3a210d;--low:#a3b1c4;--low-bg:#1e2938;--blue:#93c5fd;--blue-bg:#13263f;
+  --shadow:none;color-scheme:dark;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:inherit}
+header{background:var(--brand);color:var(--brand-ink);padding:14px 20px}
+.top{max-width:1280px;margin:0 auto;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:8px;background:var(--accent);color:#1f3a68;font-weight:800;display:grid;place-items:center}
+.brand h1{font-size:18px;margin:0}
+.brand small{display:block;opacity:.8;font-size:12px}
+.hdr-actions{display:flex;gap:8px;align-items:center}
+.pill{font-size:12px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.15)}
+main{max-width:1280px;margin:0 auto;padding:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.run{padding:14px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
+.run h2{font-size:14px;margin:0 8px 0 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--panel);color:var(--ink);padding:7px 12px;cursor:pointer;font:inherit;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--brand);color:#fff}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#1a1a1a;font-weight:600}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.ghost{background:transparent;color:inherit;border-color:rgba(255,255,255,.35)}
+select,input[type=text],input[type=password],input[type=search]{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);min-width:0}
+.sitepick{position:relative}
+.sitepick-menu{position:absolute;z-index:20;top:110%;left:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;width:260px;max-height:320px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.15);display:none}
+.sitepick-menu.open{display:block}
+.sitepick-menu label{display:flex;gap:8px;padding:4px 6px;border-radius:6px;cursor:pointer}
+.sitepick-menu label:hover{background:var(--soft)}
+.status{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.log{width:100%;max-height:220px;overflow:auto;background:#0b1220;color:#cbd5e1;font:12px/1.45 ui-monospace,Consolas,monospace;padding:10px;border-radius:8px;white-space:pre-wrap;display:none}
+.log.open{display:block}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{padding:14px 16px}
+.kpi .v{font-size:26px;font-weight:700;line-height:1.1}
+.kpi .l{color:var(--muted);font-size:12px}
+.kpi.bad .v{color:var(--bad)}.kpi.high .v{color:var(--high)}.kpi.ok .v{color:var(--ok)}.kpi.warn .v{color:var(--warn)}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);padding:0 8px}
+.tabs button{border:0;background:none;color:var(--muted);padding:12px 12px;cursor:pointer;font:inherit;border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.tabs .count{font-size:11px;background:var(--soft);border-radius:99px;padding:1px 7px;margin-left:4px}
+.tabbody{padding:14px 16px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
+.filters input[type=search]{flex:1;min-width:180px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--soft);border-radius:99px;padding:3px 10px;font-size:12px}
+.chip button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:14px;padding:0}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:var(--soft);font-weight:600;position:sticky;top:0;white-space:nowrap;cursor:pointer;user-select:none}
+tr:last-child td{border-bottom:0}
+td.url{max-width:420px;word-break:break-all}
+td.detail{max-width:460px;white-space:pre-wrap;word-break:break-word;color:var(--muted)}
+.lvl{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.lvl.Kritis{background:var(--bad-bg);color:var(--bad)}.lvl.Tinggi{background:var(--high-bg);color:var(--high)}.lvl.Sedang{background:var(--warn-bg);color:var(--warn)}.lvl.Rendah{background:var(--low-bg);color:var(--low)}
+.st{font-weight:600}.st.UP{color:var(--ok)}.st.DOWN,.st.ERROR{color:var(--bad)}
+.score{display:inline-grid;place-items:center;min-width:38px;height:24px;border-radius:6px;font-weight:700;font-size:12px}
+.s-blue{background:var(--blue-bg);color:var(--blue)}.st.DIBLOKIR{color:var(--blue)}
+.s-good{background:var(--ok-bg);color:var(--ok)}.s-mid{background:var(--warn-bg);color:var(--warn)}.s-bad{background:var(--bad-bg);color:var(--bad)}
+.sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.site{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer;text-align:left;font:inherit;color:inherit}
+.site:hover{border-color:var(--accent)}
+.site .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.site h3{margin:0;font-size:15px}
+.site .u{color:var(--muted);font-size:12px;word-break:break-all}
+.site .nums{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.site .nums div{background:var(--soft);border-radius:8px;padding:6px;text-align:center}
+.site .nums b{display:block;font-size:16px}
+.site .nums span{font-size:11px;color:var(--muted)}
+.site .meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--muted)}
+.big-score{font-size:22px;font-weight:800;min-width:52px;height:40px;border-radius:10px}
+.empty{padding:40px 16px;text-align:center;color:var(--muted)}
+.muted{color:var(--muted)}
+.chart{width:100%;height:220px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.more{margin-top:10px;text-align:center}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);max-width:520px;width:calc(100% - 32px)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog label{display:block;margin:10px 0 4px;font-weight:600;font-size:13px}
+dialog input{width:100%}
+dialog p{color:var(--muted);font-size:13px}
+.err{background:var(--bad-bg);color:var(--bad);padding:10px 14px;border-radius:10px;margin-bottom:12px;display:none}
+.err.show{display:block}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+@media (max-width:640px){header{padding:12px 16px}main{padding:12px 16px}.run{padding:12px}.kpi .v{font-size:22px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="brand">
+      <div class="logo">UM</div>
+      <div><h1>Monitor Web UM</h1><small id="lastRun">Memuat…</small></div>
+    </div>
+    <div class="hdr-actions">
+      <span class="pill" id="sourcePill">—</span>
+      <button class="btn ghost" id="themeBtn" title="Ganti tema terang/gelap">Tema</button>
+      <button class="btn ghost" id="settingsBtn" hidden>Pengaturan</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="err" id="err"></div>
+
+  <section class="panel run" aria-label="Jalankan bot">
+    <h2>Jalankan pengecekan</h2>
+    <div class="seg" id="modeSeg" role="group" aria-label="Mode">
+      <button data-mode="cepat" aria-pressed="true" title="Sampel ±12 halaman per situs, 5–10 menit">Cepat</button>
+      <button data-mode="lengkap" aria-pressed="false" title="Sampel + skor Lighthouse, 10–20 menit">Lengkap</button>
+      <button data-mode="penuh" aria-pressed="false" title="Crawl semua halaman, 1–3 jam">Crawl penuh</button>
+    </div>
+    <select id="tierSel" aria-label="Tier situs">
+      <option value="">Semua tier</option>
+      <option value="1">Tier 1 · UM Utama</option>
+      <option value="2">Tier 2 · Fakultas & Pascasarjana</option>
+      <option value="3">Tier 3 · Unit lain</option>
+    </select>
+    <div class="sitepick">
+      <button class="btn" id="siteBtn">Semua situs ▾</button>
+      <div class="sitepick-menu" id="siteMenu"></div>
+    </div>
+    <label class="chk" id="sendWrap" hidden><input type="checkbox" id="sendChk"> Kirim ke Telegram</label>
+    <button class="btn primary" id="runBtn">▶ Jalankan</button>
+    <button class="btn" id="stopBtn" hidden>■ Hentikan</button>
+    <div class="status" id="runStatus"></div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="panel">
+    <div class="filters" style="padding:12px 16px 0;margin:0" id="globalFilter"></div>
+    <nav class="tabs" role="tablist" id="tabs"></nav>
+    <div class="tabbody" id="tabbody"><div class="empty">Memuat data…</div></div>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" id="settingsForm">
+    <h3 style="margin-top:0">Hubungkan ke GitHub</h3>
+    <p>Dashboard membaca laporan dari branch <code>data</code> di repo bot, dan tombol <b>Jalankan</b> memicu GitHub Actions. Token hanya disimpan di browser ini.</p>
+    <label for="ghRepo">Repo (pemilik/nama)</label>
+    <input id="ghRepo" type="text" placeholder="hajir1/um-web-monitor" required>
+    <label for="ghBranch">Branch kode (tempat workflow)</label>
+    <input id="ghBranch" type="text" value="main">
+    <label for="ghToken">Fine-grained token</label>
+    <input id="ghToken" type="password" placeholder="github_pat_…" required>
+    <p>Buat di GitHub → Settings → Developer settings → Fine-grained tokens. Pilih repo ini saja, lalu beri izin <b>Actions: Read and write</b> dan <b>Contents: Read-only</b>.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn" value="cancel" formnovalidate>Batal</button>
+      <button class="btn primary" value="ok">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(() => {
+'use strict';
+// ---------- util ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : null);
+const link = (u, text) => { const s = safeUrl(u); return s ? `<a href="${esc(s)}" target="_blank" rel="noopener noreferrer">${esc(text ?? u)}</a>` : esc(text ?? u); };
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const fmtTime = (iso) => { if (!iso) return '-'; try { return new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) + ' WIB'; } catch { return iso; } };
+const scoreCls = (s) => (s == null ? 's-blue' : s >= 80 ? 's-good' : s >= 50 ? 's-mid' : 's-bad');
+const LEVELS = ['Kritis', 'Tinggi', 'Sedang', 'Rendah'];
+const MODE_NAME = { cepat: 'Cepat', lengkap: 'Lengkap', penuh: 'Crawl penuh' };
+const showErr = (m) => { const e = $('#err'); e.textContent = m || ''; e.classList.toggle('show', !!m); };
+
+// tema
+const applyTheme = (t) => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+applyTheme(store.get('theme', null));
+$('#themeBtn').onclick = () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const next = cur === 'dark' ? 'light' : 'dark'; applyTheme(next); store.set('theme', next);
+};
+
+// ---------- sumber data: lokal (npm run dashboard) atau GitHub ----------
+const Local = {
+  name: 'Lokal',
+  async info() { const r = await fetch('/api/info'); if (!r.ok) throw 0; return r.json(); },
+  async data() { const r = await fetch('/api/data'); if (r.status === 404) return null; if (!r.ok) throw new Error('Gagal memuat data'); return r.json(); },
+  async history() { const r = await fetch('/api/history'); return r.ok ? r.json() : []; },
+  async run(mode, only, send, tier) {
+    const r = await fetch('/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, only, send, tier }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Gagal menjalankan'); return j;
+  },
+  async status() { return (await fetch('/api/run')).json(); },
+  async stop() { await fetch('/api/stop', { method: 'POST' }); },
+  excelUrl(file) { return file ? '/reports/' + encodeURIComponent(file) : null; },
+};
+
+const GH = {
+  name: 'GitHub',
+  cfg: store.get('gh', { repo: '', branch: 'main', token: '' }),
+  ready() { return !!(this.cfg.repo && this.cfg.token); },
+  async api(p, opt = {}) {
+    const r = await fetch('https://api.github.com/repos/' + this.cfg.repo + p, {
+      ...opt,
+      headers: { authorization: 'Bearer ' + this.cfg.token, 'x-github-api-version': '2022-11-28', accept: opt.raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', ...(opt.body ? { 'content-type': 'application/json' } : {}) },
+    });
+    if (r.status === 404 && opt.allow404) return null;
+    if (!r.ok) { let m = ''; try { m = (await r.json()).message; } catch {} throw new Error(`GitHub ${r.status}: ${m || r.statusText}`); }
+    return r.status === 204 ? true : r.json();
+  },
+  async data() { return this.api('/contents/data.json?ref=data', { raw: true, allow404: true }); },
+  async history() { return (await this.api('/contents/history.json?ref=data', { raw: true, allow404: true })) || []; },
+  async run(mode, only, tier) {
+    await this.api('/actions/workflows/monitor.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: this.cfg.branch || 'main', inputs: { mode, tier, only: only.join(','), trigger: 'dashboard' } }) });
+    this.dispatchedAt = Date.now();
+    return { running: true };
+  },
+  async status() {
+    const j = await this.api('/actions/workflows/monitor.yml/runs?per_page=5');
+    const run = (j.workflow_runs || [])[0];
+    if (!run) return { running: false };
+    return { running: run.status !== 'completed', gh: run, startedAt: run.run_started_at || run.created_at, finishedAt: run.status === 'completed' ? run.updated_at : null, conclusion: run.conclusion, url: run.html_url };
+  },
+  excelUrl() { return this.lastRunUrl || null; },
+};
+
+let SRC = null;
+const state = { data: null, history: [], sites: [], siteTiers: {}, tab: store.get('tab', 'ringkasan'), site: '', mode: store.get('mode', 'cepat'), tier: store.get('tier', ''), only: [], filters: {}, limit: 200 };
+
+// ---------- kontrol jalankan ----------
+function renderModeSeg() {
+  for (const b of $('#modeSeg').children) b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
+}
+$('#modeSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; state.mode = b.dataset.mode; store.set('mode', state.mode); renderModeSeg(); };
+renderModeSeg();
+
+function renderSiteMenu() {
+  const m = $('#siteMenu');
+  const visibleSites = state.tier ? state.sites.filter((name) => String(state.siteTiers[name]) === state.tier) : state.sites;
+  m.innerHTML = `<label><input type="checkbox" data-all ${state.only.length ? '' : 'checked'}> <b>Semua situs</b></label>` +
+    visibleSites.map((n) => `<label><input type="checkbox" value="${esc(n)}" ${state.only.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('');
+  $('#siteBtn').textContent = (state.only.length ? `${state.only.length} situs dipilih` : 'Semua situs') + ' ▾';
+}
+$('#siteBtn').onclick = (e) => { e.stopPropagation(); $('#siteMenu').classList.toggle('open'); };
+document.addEventListener('click', (e) => { if (!e.target.closest('.sitepick')) $('#siteMenu').classList.remove('open'); });
+$('#siteMenu').onchange = (e) => {
+  const t = e.target;
+  if (t.dataset.all !== undefined) state.only = [];
+  else state.only = [...$('#siteMenu').querySelectorAll('input[value]:checked')].map((i) => i.value);
+  renderSiteMenu();
+};
+$('#tierSel').value = state.tier;
+$('#tierSel').onchange = (e) => {
+  state.tier = e.target.value;
+  state.only = state.only.filter((name) => !state.tier || String(state.siteTiers[name]) === state.tier);
+  store.set('tier', state.tier);
+  renderSiteMenu();
+};
+
+let poll = null;
+$('#runBtn').onclick = async () => {
+  if (state.mode === 'penuh' && !state.only.length && !confirm('Crawl penuh semua situs bisa memakan waktu 1–3 jam. Lanjutkan?')) return;
+  showErr('');
+  try {
+    $('#runBtn').disabled = true;
+    await SRC.run(state.mode, state.only, $('#sendChk').checked, state.tier);
+    renderRun({ running: true, mode: state.mode, only: state.only.join(','), tier: state.tier, startedAt: new Date().toISOString() });
+    startPoll(true);
+  } catch (e) { showErr(e.message); $('#runBtn').disabled = false; }
+};
+$('#stopBtn').onclick = async () => { if (confirm('Hentikan bot yang sedang berjalan?')) { await SRC.stop(); refreshStatus(); } };
+$('#log').onclick = () => {};
+
+function renderRun(j) {
+  const st = $('#runStatus');
+  const running = !!j?.running;
+  $('#runBtn').disabled = running;
+  $('#stopBtn').hidden = !(running && SRC === Local);
+  if (!j || (!running && !j.finishedAt && !j.gh)) { st.innerHTML = ''; return; }
+  if (SRC === GH) {
+    const r = j.gh;
+    if (!r) { st.innerHTML = running ? '<span class="spin"></span> Menunggu GitHub Actions memulai…' : ''; return; }
+    GH.lastRunUrl = r.html_url;
+    st.innerHTML = running
+      ? `<span class="spin"></span> GitHub Actions sedang berjalan (${esc(r.status)}) · ${link(r.html_url, 'lihat log')}`
+      : `Run terakhir: <b>${esc(r.conclusion || r.status)}</b> · ${fmtTime(r.updated_at)} · ${link(r.html_url, 'buka di GitHub (file Excel ada di Artifacts)')}`;
+    return;
+  }
+  const label = `${MODE_NAME[j.mode] || j.mode}${j.tier ? ` · Tier ${esc(j.tier)}` : ''}${j.only ? ' · ' + esc(j.only) : ''}`;
+  st.innerHTML = running
+    ? `<span class="spin"></span> Bot berjalan: ${label} · mulai ${fmtTime(j.startedAt)} · <a href="#" id="logToggle">log</a>`
+    : `Run terakhir (${label}) ${j.exitCode === 0 ? 'selesai ✓' : `<b style="color:var(--bad)">gagal (kode ${esc(j.exitCode)})</b>`} · ${fmtTime(j.finishedAt)} · <a href="#" id="logToggle">log</a>`;
+  const lg = $('#log');
+  lg.textContent = (j.log || []).join('\n');
+  lg.scrollTop = lg.scrollHeight;
+  const t = $('#logToggle'); if (t) t.onclick = (e) => { e.preventDefault(); lg.classList.toggle('open'); };
+  if (!running && j.exitCode !== 0) lg.classList.add('open');
+}
+
+let wasRunning = false;
+async function refreshStatus() {
+  try {
+    const j = await SRC.status();
+    renderRun(j);
+    // GitHub: setelah dispatch, run baru butuh beberapa detik untuk muncul
+    const justDispatched = SRC === GH && GH.dispatchedAt && Date.now() - GH.dispatchedAt < 30000;
+    const running = j.running || justDispatched;
+    if (wasRunning && !running) await loadData();
+    wasRunning = running;
+    if (!running) stopPoll();
+  } catch (e) { /* diam: koneksi sesaat */ }
+}
+function startPoll(fast) { stopPoll(); wasRunning = true; poll = setInterval(refreshStatus, SRC === GH ? 15000 : fast ? 2000 : 5000); refreshStatus(); }
+function stopPoll() { if (poll) clearInterval(poll); poll = null; }
+
+// ---------- pengaturan GitHub ----------
+$('#settingsBtn').onclick = () => {
+  $('#ghRepo').value = GH.cfg.repo; $('#ghBranch').value = GH.cfg.branch || 'main'; $('#ghToken').value = GH.cfg.token;
+  $('#settings').showModal();
+};
+$('#settings').addEventListener('close', () => {
+  if ($('#settings').returnValue !== 'ok') return;
+  GH.cfg = { repo: $('#ghRepo').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, ''), branch: $('#ghBranch').value.trim() || 'main', token: $('#ghToken').value.trim() };
+  store.set('gh', GH.cfg);
+  boot();
+});
+
+// ---------- data & tampilan ----------
+async function loadData() {
+  try {
+    const [d, h] = await Promise.all([SRC.data(), SRC.history()]);
+    state.data = d; state.history = Array.isArray(h) ? h : [];
+    if (d) {
+      const names = d.sites.map((s) => s.name);
+      state.sites = [...new Set([...state.sites, ...names])];
+      state.siteTiers = { ...state.siteTiers, ...Object.fromEntries(d.sites.filter((s) => s.tier).map((s) => [s.name, s.tier])) };
+      renderSiteMenu();
+    }
+    render();
+  } catch (e) { showErr(e.message); }
+}
+
+function filtered(arr, key = 'situs') { return state.site ? arr.filter((x) => x[key] === state.site) : arr; }
+
+function render() {
+  const d = state.data;
+  if (!d) {
+    $('#lastRun').textContent = 'Belum ada laporan';
+    $('#kpis').innerHTML = '';
+    $('#tabs').innerHTML = '';
+    $('#tabbody').innerHTML = `<div class="empty">Belum ada laporan.<br>Pilih mode lalu tekan <b>▶ Jalankan</b> untuk pengecekan pertama.</div>`;
+    return;
+  }
+  const scope = d.meta.only ? ` (${d.meta.only})` : d.meta.tiers?.length ? ` (Tier ${d.meta.tiers.join(',')})` : '';
+  $('#lastRun').textContent = `Laporan terakhir: ${fmtTime(d.meta.generatedAt)} · mode ${d.meta.mode}${scope}`;
+  const sites = filtered(d.sites, 'name');
+  const sum = (f) => sites.reduce((a, s) => a + f(s), 0);
+  const online = sites.filter((s) => s.status === 'UP').length;
+  const downN = sites.filter((s) => s.status === 'DOWN' || s.status === 'ERROR').length;
+  const broken = sum((s) => s.linksBroken + s.imagesBroken);
+  const scored = sites.filter((s) => s.score != null);
+  const avg = scored.length ? Math.round(scored.reduce((a, s) => a + s.score, 0) / scored.length) : 0;
+  const blocked = sites.filter((s) => s.status === 'DIBLOKIR').length;
+  const sslSoon = sites.filter((s) => s.sslDays !== null && s.sslDays <= 30).length;
+  const k = (cls, v, l) => `<div class="panel kpi ${cls}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`;
+  $('#kpis').innerHTML =
+    k(downN ? 'bad' : 'ok', `${online}/${sites.length}`, 'Situs online') +
+    k(avg >= 80 ? 'ok' : avg >= 50 ? 'warn' : 'bad', avg, 'Rata-rata skor kesehatan') +
+    k(sum((s) => s.issues.Kritis) ? 'bad' : 'ok', sum((s) => s.issues.Kritis), 'Masalah kritis') +
+    k(sum((s) => s.issues.Tinggi) ? 'high' : 'ok', sum((s) => s.issues.Tinggi), 'Masalah tinggi') +
+    k(sum((s) => s.pagesError) ? 'high' : 'ok', sum((s) => s.pagesError), 'Halaman error') +
+    k(broken ? 'warn' : 'ok', broken, 'Link & gambar rusak') +
+    k(sslSoon ? 'warn' : 'ok', sslSoon, 'SSL habis ≤ 30 hari') +
+    k('', sum((s) => s.pages), 'Halaman dicek') +
+    (d.changes ? k('', `${d.changes.baru.length} / ${d.changes.diperbaiki.length}`, 'Masalah baru / diperbaiki') : '') +
+    (blocked ? k('', blocked, 'Diblokir firewall') : '');
+
+  // filter situs global
+  const gf = $('#globalFilter');
+  gf.innerHTML = `<select id="siteSel" aria-label="Filter situs"><option value="">Semua situs</option>${d.sites.map((s) => `<option ${s.name === state.site ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` +
+    (state.site ? `<span class="chip">${esc(state.site)} <button aria-label="Hapus filter" id="clearSite">×</button></span>` : '') +
+    (SRC.excelUrl(d.meta.excel) ? ` <a class="btn" style="margin-left:auto;text-decoration:none" href="${esc(SRC.excelUrl(d.meta.excel))}" ${SRC === GH ? 'target="_blank" rel="noopener"' : ''}>⬇ Excel</a>` : '');
+  $('#siteSel').onchange = (e) => { state.site = e.target.value; state.limit = 200; render(); };
+  const cs = $('#clearSite'); if (cs) cs.onclick = () => { state.site = ''; render(); };
+
+  const tabs = [
+    ['ringkasan', 'Ringkasan', sites.length],
+    ['masalah', 'Masalah', filtered(d.issues).length],
+    ['rusak', 'Link & halaman rusak', filtered(d.broken).length],
+    ['halaman', 'Halaman', filtered(d.pages).length],
+    ['keamanan', 'Keamanan', null],
+    ['performa', 'Performa', null],
+    ['riwayat', 'Riwayat', null],
+  ];
+  if (!tabs.some((t) => t[0] === state.tab)) state.tab = 'ringkasan';
+  $('#tabs').innerHTML = tabs.map(([id, l, c]) => `<button role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${l}${c !== null ? `<span class="count">${c}</span>` : ''}</button>`).join('');
+  $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; state.tab = b.dataset.tab; state.limit = 200; store.set('tab', state.tab); render(); };
+  ({ ringkasan: tabRingkasan, masalah: tabMasalah, rusak: tabRusak, halaman: tabHalaman, keamanan: tabKeamanan, performa: tabPerforma, riwayat: tabRiwayat })[state.tab]();
+}
+
+function sparkline(name) {
+  const pts = state.history.map((h) => h.sites.find((s) => s.name === name)).filter((p) => p && p.score != null).slice(-30);
+  if (pts.length < 2) return '';
+  const w = 90, hgt = 24;
+  const xy = pts.map((p, i) => `${(i / (pts.length - 1)) * w},${hgt - (p.score / 100) * hgt}`).join(' ');
+  return `<svg width="${w}" height="${hgt}" viewBox="0 0 ${w} ${hgt}" aria-label="Tren skor"><polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${xy}"/></svg>`;
+}
+
+function tabRingkasan() {
+  const sites = filtered(state.data.sites, 'name').slice().sort((a, b) => (a.score ?? 101) - (b.score ?? 101));
+  const ch = state.data.changes;
+  const changeBox = ch && (ch.baru.length || ch.diperbaiki.length || ch.statusBerubah.length) ? `
+    <div class="panel" style="padding:12px 14px;margin-bottom:12px">
+      <b>🔄 Perubahan sejak laporan ${esc(fmtTime(ch.sejak))}</b>
+      ${ch.statusBerubah.map((x) => `<div>• <b>${esc(x.situs)}</b>: ${esc(x.dari)} → <span class="st ${esc(x.ke)}">${esc(x.ke)}</span></div>`).join('')}
+      ${ch.baru.filter((i) => !state.site || i.situs === state.site).slice(0, 8).map((i) => `<div>🆕 <span class="lvl ${esc(i.tingkat)}">${esc(i.tingkat)}</span> <b>${esc(i.situs)}</b>: ${esc(i.masalah)}</div>`).join('')}
+      ${ch.diperbaiki.filter((i) => !state.site || i.situs === state.site).slice(0, 8).map((i) => `<div>✅ <b>${esc(i.situs)}</b>: ${esc(i.masalah)} <span class="muted">(sudah tidak ditemukan)</span></div>`).join('')}
+    </div>` : '';
+  $('#tabbody').innerHTML = changeBox + `<div class="sites">${sites.map((s) => `
+    <button class="site" data-site="${esc(s.name)}">
+      <div class="row"><div><h3>${esc(s.name)}</h3><div class="u">${esc(s.url)}</div></div><span class="score big-score ${s.status === 'DIBLOKIR' ? 's-blue' : s.status !== 'UP' ? 's-bad' : scoreCls(s.score)}" title="${s.status === 'DIBLOKIR' ? 'Bot ditolak firewall, tidak dinilai' : 'Skor kesehatan'}">${s.score ?? '🛡️'}</span></div>
+      <div class="nums">
+        <div><b style="color:${s.issues.Kritis ? 'var(--bad)' : 'inherit'}">${s.issues.Kritis}</b><span>Kritis</span></div>
+        <div><b style="color:${s.issues.Tinggi ? 'var(--high)' : 'inherit'}">${s.issues.Tinggi}</b><span>Tinggi</span></div>
+        <div><b>${s.pagesError}</b><span>Hal. error</span></div>
+        <div><b>${s.linksBroken + s.imagesBroken}</b><span>Rusak</span></div>
+      </div>
+      <div class="meta">
+        <span class="st ${esc(s.status)}">● ${esc(s.status)}</span>
+        ${s.responseMs != null && s.status === 'UP' ? `<span>${(s.responseMs / 1000).toFixed(1)} dtk</span>` : ''}
+        ${s.sslDays != null ? `<span style="color:${s.sslDays <= 30 ? 'var(--warn)' : 'inherit'}">SSL ${s.sslDays} hr</span>` : ''}
+        <span>${s.pages} hal.</span>
+        <span>${s.homeAttempts ?? 1} percobaan beranda</span>
+        ${s.lighthouse ? `<span>Perf ${s.lighthouse.performance}</span>` : ''}
+        ${s.lastUpdateDays != null ? `<span style="color:${s.lastUpdateDays > 30 ? 'var(--warn)' : 'inherit'}" title="Konten terakhir diperbarui (menurut sitemap)">Update ${s.lastUpdateDays} hr lalu</span>` : ''}
+        ${s.blockedBy ? `<span style="color:var(--blue)">Ditolak firewall (${esc(s.blockedBy)})</span>` : ''}
+        ${sparkline(s.name)}
+      </div>
+      <div class="meta"><span>Dicek ${fmtTime(s.checkedAt)} (${esc(MODE_NAME[s.mode] || s.mode || '')})</span></div>
+    </button>`).join('')}</div>`;
+  $('#tabbody').onclick = (e) => { const b = e.target.closest('.site'); if (!b) return; state.site = b.dataset.site; state.tab = 'masalah'; render(); };
+}
+
+function table(cols, rows, { empty = 'Tidak ada data 🎉' } = {}) {
+  if (!rows.length) return `<div class="empty">${empty}</div>`;
+  const shown = rows.slice(0, state.limit);
+  return `<div class="tablewrap"><table><thead><tr>${cols.map((c) => `<th>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${shown.map((r) => `<tr>${cols.map((c) => c[1](r)).join('')}</tr>`).join('')}</tbody></table></div>` +
+    (rows.length > shown.length ? `<div class="more"><button class="btn" id="moreBtn">Tampilkan lebih banyak (${shown.length} dari ${rows.length})</button></div>` : '');
+}
+function bindMore() { const m = $('#moreBtn'); if (m) m.onclick = () => { state.limit += 500; render(); }; }
+
+function filterBar(id, opts) {
+  const f = state.filters[id] || (state.filters[id] = {});
+  return `<div class="filters">${opts.map((o) => o.type === 'search'
+    ? `<input type="search" data-f="${o.key}" placeholder="${esc(o.label)}" value="${esc(f[o.key] || '')}">`
+    : `<select data-f="${o.key}" aria-label="${esc(o.label)}"><option value="">${esc(o.label)}: semua</option>${o.values.map((v) => `<option ${f[o.key] === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`).join('')}</div>`;
+}
+function bindFilters(id) {
+  $('#tabbody').querySelectorAll('[data-f]').forEach((el) => {
+    const ev = el.tagName === 'INPUT' ? 'input' : 'change';
+    el.addEventListener(ev, () => {
+      state.filters[id][el.dataset.f] = el.value; state.limit = 200;
+      const pos = el.selectionStart; render();
+      const again = $(`#tabbody [data-f="${el.dataset.f}"]`); if (again && el.tagName === 'INPUT') { again.focus(); try { again.setSelectionRange(pos, pos); } catch {} }
+    });
+  });
+}
+const matchQ = (q, ...vals) => !q || vals.some((v) => String(v ?? '').toLowerCase().includes(q.toLowerCase()));
+
+function tabMasalah() {
+  const id = 'masalah';
+  const all = filtered(state.data.issues);
+  const kategori = [...new Set(all.map((i) => i.kategori))].sort();
+  const f = state.filters[id] || {};
+  const rows = all
+    .filter((i) => (!f.tingkat || i.tingkat === f.tingkat) && (!f.kategori || i.kategori === f.kategori) && matchQ(f.q, i.masalah, i.detail, i.halaman, i.situs))
+    .sort((a, b) => LEVELS.indexOf(a.tingkat) - LEVELS.indexOf(b.tingkat) || a.situs.localeCompare(b.situs));
+  $('#tabbody').innerHTML = filterBar(id, [{ key: 'tingkat', label: 'Tingkat', values: LEVELS }, { key: 'kategori', label: 'Kategori', values: kategori }, { type: 'search', key: 'q', label: 'Cari masalah / URL…' }]) +
+    table([
+      ['Tingkat', (r) => `<td><span class="lvl ${esc(r.tingkat)}">${esc(r.tingkat)}</span></td>`],
+      ['Situs', (r) => `<td>${esc(r.situs)}</td>`],
+      ['Kategori', (r) => `<td>${esc(r.kategori)}</td>`],
+      ['Masalah', (r) => `<td><b>${esc(r.masalah)}</b>${r.saran ? `<div class="muted" style="font-size:12px;margin-top:2px">💡 ${esc(r.saran)}</div>` : ''}</td>`],
+      ['Detail', (r) => `<td class="detail">${esc(r.detail)}</td>`],
+      ['Halaman', (r) => `<td class="url">${link(r.halaman)}</td>`],
+    ], rows);
+  bindFilters(id); bindMore();
+}
+
+function tabRusak() {
+  const id = 'rusak';
+  const all = filtered(state.data.broken);
+  const jenis = [...new Set(all.map((i) => i.jenis))].sort();
+  const f = state.filters[id] || {};
+  const rows = all.filter((i) => (!f.jenis || i.jenis === f.jenis) && matchQ(f.q, i.url, i.sumber, i.teks));
+  $('#tabbody').innerHTML = filterBar(id, [{ key: 'jenis', label: 'Jenis', values: jenis }, { type: 'search', key: 'q', label: 'Cari URL…' }]) +
+    table([
+      ['Situs', (r) => `<td>${esc(r.situs)}</td>`],
+      ['Jenis', (r) => `<td>${esc(r.jenis)}</td>`],
+      ['URL rusak', (r) => `<td class="url">${link(r.url)}</td>`],
+      ['Status', (r) => `<td><span class="lvl ${r.status >= 500 || !r.status ? 'Kritis' : 'Tinggi'}">${r.status || 'gagal'}</span>${r.error ? `<div class="muted" style="font-size:12px">${esc(r.error)}</div>` : ''}</td>`],
+      ['Teks link', (r) => `<td>${esc(r.teks)}</td>`],
+      ['Ditemukan di', (r) => `<td class="url">${r.sumber === 'sitemap' ? 'sitemap' : link(r.sumber)}</td>`],
+    ], rows, { empty: 'Tidak ada link, gambar, atau halaman rusak 🎉' });
+  bindFilters(id); bindMore();
+}
+
+function tabHalaman() {
+  const id = 'halaman';
+  const all = filtered(state.data.pages);
+  const f = state.filters[id] || {};
+  const rows = all.filter((p) => (!f.st || (f.st === 'Error' ? p.status === 0 || p.status >= 400 : f.st === 'Lambat (>3 dtk)' ? p.ms > 3000 : p.status > 0 && p.status < 400)) && matchQ(f.q, p.url, p.title));
+  $('#tabbody').innerHTML = filterBar(id, [{ key: 'st', label: 'Status', values: ['OK', 'Error', 'Lambat (>3 dtk)'] }, { type: 'search', key: 'q', label: 'Cari URL / judul…' }]) +
+    table([
+      ['Situs', (r) => `<td>${esc(r.situs)}</td>`],
+      ['URL', (r) => `<td class="url">${link(r.url)}</td>`],
+      ['HTTP', (r) => `<td><span class="score ${r.status > 0 && r.status < 400 ? 's-good' : 's-bad'}">${r.status || '-'}</span></td>`],
+      ['Respons', (r) => `<td><span class="score ${r.ms < 1500 ? 's-good' : r.ms < 3000 ? 's-mid' : 's-bad'}">${r.ms != null ? (r.ms / 1000).toFixed(1) + 's' : '-'}</span></td>`],
+      ['Judul', (r) => `<td>${esc(r.title) || '<span class="muted">(kosong)</span>'}</td>`],
+      ['H1', (r) => `<td>${esc(r.h1)}</td>`],
+      ['Meta desc', (r) => `<td>${r.desc === 0 ? '<span class="muted">kosong</span>' : esc(r.desc)}</td>`],
+    ], rows);
+  bindFilters(id); bindMore();
+}
+
+function tabKeamanan() {
+  const rows = filtered(state.data.security);
+  const yn = (v) => `<td><span class="score ${v ? 's-good' : 's-mid'}">${v ? '✓' : '✗'}</span></td>`;
+  $('#tabbody').innerHTML = `<p class="muted" style="margin-top:0">Pengecekan pasif dari header & file publik saja (bukan uji penetrasi).</p>` + table([
+    ['Situs', (r) => `<td>${esc(r.situs)}</td>`],
+    ['SSL', (r) => `<td>${r.ssl ? `<span class="score ${r.ssl.days > 30 ? 's-good' : r.ssl.days > 7 ? 's-mid' : 's-bad'}">${r.ssl.days} hr</span> <span class="muted" style="font-size:12px">${esc(r.ssl.issuer)}</span>` : '<span class="muted">-</span>'}</td>`],
+    ['HTTPS paksa', (r) => yn(r.httpRedirect && String(r.httpRedirect).startsWith('https:'))],
+    ['HSTS', (r) => yn(r.hsts)], ['CSP', (r) => yn(r.csp)], ['Anti-clickjacking', (r) => yn(r.xfo)], ['X-Content-Type', (r) => yn(r.xcto)], ['Referrer', (r) => yn(r.referrer)],
+    ['Server', (r) => `<td>${esc(r.server)}</td>`],
+    ['WordPress', (r) => `<td>${r.isWordPress ? esc(r.wpVersion || 'ya (versi tersembunyi)') : '-'}</td>`],
+    ['Sitemap', (r) => `<td class="url">${r.sitemap ? link(r.sitemap, 'ada') : '<span class="muted">tidak ada</span>'}</td>`],
+  ], rows);
+}
+
+function tabPerforma() {
+  const rows = filtered(state.data.sites, 'name');
+  const sc = (v) => (v == null ? '<td class="muted">-</td>' : `<td><span class="score ${v >= 90 ? 's-good' : v >= 50 ? 's-mid' : 's-bad'}">${v}</span></td>`);
+  const hasLh = rows.some((r) => r.lighthouse);
+  $('#tabbody').innerHTML = (hasLh ? '' : `<p class="muted" style="margin-top:0">Skor Lighthouse hanya ada setelah run mode <b>Lengkap</b>.</p>`) + table([
+    ['Situs', (r) => `<td>${esc(r.name)}</td>`],
+    ['Respons server', (r) => `<td>${r.responseMs != null ? `<span class="score ${r.responseMs < 1500 ? 's-good' : r.responseMs < 3000 ? 's-mid' : 's-bad'}">${(r.responseMs / 1000).toFixed(1)}s</span>` : '-'}</td>`],
+    ['Performa', (r) => sc(r.lighthouse?.performance)], ['SEO', (r) => sc(r.lighthouse?.seo)], ['Aksesibilitas', (r) => sc(r.lighthouse?.accessibility)], ['Best practices', (r) => sc(r.lighthouse?.bestPractices)],
+    ['LCP', (r) => `<td>${r.lighthouse ? esc(r.lighthouse.lcp) + ' s' : '-'}</td>`],
+    ['CLS', (r) => `<td>${r.lighthouse ? esc(r.lighthouse.cls) : '-'}</td>`],
+    ['TBT', (r) => `<td>${r.lighthouse ? esc(r.lighthouse.tbt) + ' ms' : '-'}</td>`],
+    ['Ukuran', (r) => `<td>${r.lighthouse ? esc(r.lighthouse.pageWeightKb) + ' KB' : '-'}</td>`],
+  ], rows);
+}
+
+function tabRiwayat() {
+  const H = state.history.slice(-120);
+  if (H.length < 2) { $('#tabbody').innerHTML = '<div class="empty">Riwayat akan muncul setelah minimal 2 kali run.</div>'; return; }
+  const pick = (h) => (state.site ? h.sites.filter((s) => s.name === state.site) : h.sites);
+  const series = H.map((h) => { const s = pick(h); const sc = s.filter((x) => x.score != null); return { t: h.time, mode: h.mode, trigger: h.trigger || 'lokal', durationSec: h.durationSec, score: sc.length ? sc.reduce((a, x) => a + x.score, 0) / sc.length : null, broken: s.reduce((a, x) => a + x.broken, 0), down: s.filter((x) => x.status === 'DOWN' || x.status === 'ERROR').length }; }).filter((x) => x.score !== null);
+  const W = 900, Hh = 220, P = 30;
+  const maxB = Math.max(1, ...series.map((s) => s.broken));
+  const x = (i) => P + (i / Math.max(1, series.length - 1)) * (W - P * 2);
+  const yS = (v) => Hh - P - (v / 100) * (Hh - P * 2);
+  const yB = (v) => Hh - P - (v / maxB) * (Hh - P * 2);
+  const line = (f, col) => `<polyline fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" points="${series.map((s, i) => `${x(i)},${f(s)}`).join(' ')}"/>`;
+  const grid = [0, 50, 100].map((v) => `<line x1="${P}" x2="${W - P}" y1="${yS(v)}" y2="${yS(v)}" stroke="var(--line)"/><text x="4" y="${yS(v) + 4}" font-size="11" fill="var(--muted)">${v}</text>`).join('');
+  const downs = series.map((s, i) => (s.down ? `<circle cx="${x(i)}" cy="${yS(s.score)}" r="4" fill="var(--bad)"><title>${s.down} situs down</title></circle>` : '')).join('');
+  const lbl = (i) => `<text x="${x(i)}" y="${Hh - 8}" font-size="11" fill="var(--muted)" text-anchor="middle">${esc(new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short' }).format(new Date(series[i].t)))}</text>`;
+  $('#tabbody').innerHTML = `
+    <div class="legend"><span><i style="background:var(--accent)"></i>Rata-rata skor kesehatan (0–100)</span><span><i style="background:var(--high)"></i>Link/halaman rusak (maks ${maxB})</span><span><i style="background:var(--bad);border-radius:50%"></i>Ada situs down</span></div>
+    <svg class="chart" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="Grafik riwayat">${grid}${line((s) => yB(s.broken), 'var(--high)')}${line((s) => yS(s.score), 'var(--accent)')}${downs}${lbl(0)}${lbl(series.length - 1)}</svg>` +
+    table([
+      ['Waktu', (r) => `<td>${fmtTime(r.t)}</td>`], ['Mode', (r) => `<td>${esc(MODE_NAME[r.mode] || r.mode)}</td>`],
+      ['Pemicu', (r) => `<td>${esc(r.trigger || 'lokal')}</td>`],
+      ['Durasi', (r) => `<td>${Number.isFinite(r.durationSec) ? `${Math.floor(r.durationSec / 60)}m ${r.durationSec % 60}s` : '-'}</td>`],
+      ['Skor rata-rata', (r) => `<td><span class="score ${scoreCls(r.score)}">${Math.round(r.score)}</span></td>`],
+      ['Rusak', (r) => `<td>${r.broken}</td>`], ['Situs down', (r) => `<td>${r.down ? `<b style="color:var(--bad)">${r.down}</b>` : 0}</td>`],
+    ], series.slice().reverse());
+  bindMore();
+}
+
+// ---------- mulai ----------
+async function boot() {
+  showErr('');
+  try {
+    const info = await Local.info();
+    SRC = Local;
+    state.sites = info.sites || [];
+    state.siteTiers = info.siteTiers || {};
+    $('#sourcePill').textContent = info.demo ? 'Lokal · demo' : 'Lokal';
+    $('#sendWrap').hidden = false;
+    renderSiteMenu();
+    renderRun(info.job);
+    if (info.job?.running) startPoll(false);
+  } catch {
+    SRC = GH;
+    $('#settingsBtn').hidden = false;
+    $('#sourcePill').textContent = GH.ready() ? 'GitHub · ' + GH.cfg.repo : 'GitHub (belum terhubung)';
+    if (!GH.ready()) {
+      $('#tabbody').innerHTML = '<div class="empty">Dashboard belum terhubung.<br>Klik <b>Pengaturan</b> di kanan atas untuk menghubungkan ke repo GitHub bot.<br><br><span class="muted">Atau jalankan <code>npm run dashboard</code> di laptop untuk mode lokal.</span></div>';
+      $('#lastRun').textContent = 'Belum terhubung';
+      $('#runBtn').disabled = true;
+      return;
+    }
+    $('#runBtn').disabled = false;
+    renderSiteMenu();
+    refreshStatus().then(() => { if (wasRunning) startPoll(false); });
+  }
+  await loadData();
+}
+boot();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+# Daftar website yang dipantau + pengaturan bot.
+# Nama di "name" dipakai untuk opsi --only (mis. npm run dev -- --only FT).
+# Tambah/hapus situs cukup dengan mengedit daftar "sites" di bawah.
+
+settings:
+  maxPages: 12          # halaman per situs yang dicek, termasuk beranda
+  newestSitemapPages: 5 # halaman sitemap terbaru untuk mode cepat/lengkap
+  # navSelector: 'nav.main-navigation' # selector menu jika deteksi otomatis gagal
+  # pinnedPages: [https://um.ac.id/kontak/] # URL tambahan, diprioritaskan setelah menu
+  maxLinks: 80          # link per situs yang dicek rusak/tidak
+  maxImages: 40         # gambar per situs yang dicek
+  concurrency: 4        # request paralel per situs (jangan terlalu besar)
+  siteConcurrency: 2    # berapa situs dicek bersamaan
+  delayMs: 150          # jeda antar request (ms) supaya ringan ke server
+  timeoutMs: 20000      # batas waktu satu request (ms)
+  slowMs: 3000          # beranda dianggap lambat jika respons > ini (ms)
+  sslWarnDays: 30       # peringatan jika SSL habis dalam N hari
+  # Batas untuk mode "penuh" (crawl mingguan semua halaman)
+  crawlMaxPages: 9000   # halaman per situs
+  crawlMaxLinks: 4000   # link per situs
+  crawlMaxImages: 2000  # gambar per situs
+  # Link ke domain ini tidak dicek (sering memblokir bot, hasilnya tidak akurat)
+  ignoreLinkHosts:
+    - facebook.com
+    - instagram.com
+    - twitter.com
+    - x.com
+    - linkedin.com
+    - tiktok.com
+    - wa.me
+    - api.whatsapp.com
+    - web.whatsapp.com
+    - t.me
+    - maps.google.com
+    - goo.gl
+
+sites:
+  - name: UM (Utama)
+    url: https://um.ac.id/
+    tier: 1
+    maxPages: 40
+  - name: FMIPA
+    url: https://fmipa.um.ac.id/
+    tier: 2
+  - name: FEB
+    url: https://feb.um.ac.id/
+    tier: 2
+  - name: FT
+    url: https://ft.um.ac.id/
+    tier: 2
+  - name: FIK
+    url: https://fik.um.ac.id/
+    tier: 2
+  - name: FIS
+    url: https://fis.um.ac.id/
+    tier: 2
+  - name: FPsi
+    url: https://fpsi.um.ac.id/
+    tier: 2
+  - name: FV
+    url: https://fv.um.ac.id/
+    tier: 2
+  - name: FK
+    url: https://fk.um.ac.id/
+    tier: 2
+  - name: FIP
+    url: https://fip.um.ac.id/
+    tier: 2
+  - name: Sastra
+    url: https://sastra.um.ac.id/
+    tier: 2
+  - name: Pascasarjana
+    url: https://pasca.um.ac.id/
+    tier: 2
+  - name: Sustainability
+    url: https://sustainability.um.ac.id/
+    tier: 3
+  - name: LP2M
+    url: https://lp2m.um.ac.id/
+    tier: 3
+  - name: PMB / Seleksi
+    url: https://seleksi.um.ac.id/
+    tier: 3
+  - name: Warta UM
+    url: https://swarapendidikan.um.ac.id/   # TODO: pastikan alamat Warta UM benar
+    tier: 3
+  - name: Journal UM
+    url: https://journal2.um.ac.id/index.php/index
+    tier: 3
+    maxPages: 3          # OJS: halaman sangat banyak, cukup cek beberapa
+    crawlMaxPages: 300

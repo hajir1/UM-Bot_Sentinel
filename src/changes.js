@@ -1,0 +1,85 @@
+// Membandingkan masalah run ini dengan run sebelumnya: mana yang BARU dan mana yang SUDAH DIPERBAIKI.
+// Hanya situs yang dicek di run ini yang dibandingkan.
+
+// Kunci masalah tanpa angka, supaya "3 link rusak" dan "5 link rusak" dianggap masalah yang sama
+const key = (i) => `${i.situs}|${i.kategori}|${String(i.masalah).replace(/\s*\(\d+ halaman\)/, '').replace(/\d+([.,]\d+)?/g, '#')}`;
+
+export function compareIssues(prevData, results, meta = {}) {
+  if (!prevData?.issues) return null;
+  const checked = new Set(results.map((r) => r.site.name));
+  const prevMap = new Map(prevData.issues.filter((i) => checked.has(i.situs)).map((i) => [key(i), i]));
+  const cur = results.flatMap((r) => r.issues);
+  const curKeys = new Set(cur.map(key));
+  const baru = cur.filter((i) => !prevMap.has(key(i)) && i.kategori !== 'Bot');
+  const previousSites = new Map((prevData.sites || []).map((site) => [site.name, site]));
+  const previousPages = new Map();
+  for (const page of prevData.pages || []) {
+    if (!previousPages.has(page.situs)) previousPages.set(page.situs, []);
+    previousPages.get(page.situs).push(page.url);
+  }
+  const cakupanBerubah = [];
+  const changedScopeSites = new Set();
+  for (const result of results) {
+    const previous = previousSites.get(result.site.name);
+    if (!previous) {
+      changedScopeSites.add(result.site.name);
+      cakupanBerubah.push({
+        situs: result.site.name,
+        dari: 'cakupan sebelumnya tidak diketahui',
+        ke: `${meta.modeKey || meta.mode || 'unknown'} · ${result.pages.length} halaman`,
+      });
+      continue;
+    }
+    const oldMode = previous.mode || prevData.meta?.modeKey;
+    const newMode = meta.modeKey || meta.mode || 'unknown';
+    const oldPages = typeof previous.pages === 'number'
+      ? previous.pages
+      : (previousPages.get(result.site.name) || []).length;
+    const newPages = result.pages.length;
+    const oldUrls = previousPages.get(result.site.name) || [];
+    const newUrls = result.pages.map((page) => page.url);
+    const sameUrls = oldUrls.length === oldPages &&
+      oldUrls.length === newUrls.length &&
+      oldUrls.every((url) => newUrls.includes(url));
+    if (oldMode !== newMode || oldPages !== newPages || (oldUrls.length && !sameUrls)) {
+      changedScopeSites.add(result.site.name);
+      cakupanBerubah.push({
+        situs: result.site.name,
+        dari: `${oldMode || 'tidak diketahui'} · ${oldPages} halaman`,
+        ke: `${newMode} · ${newPages} halaman`,
+      });
+    }
+  }
+  const diperbaiki = [...prevMap.entries()]
+    .filter(([k, i]) => !curKeys.has(k) && i.kategori !== 'Bot' && !changedScopeSites.has(i.situs))
+    .map(([, i]) => i);
+
+  // perubahan status situs (UP ↔ DOWN)
+  const prevStatus = new Map((prevData.sites || []).map((s) => [s.name, s.status]));
+  const statusBerubah = results
+    .filter((r) => prevStatus.has(r.site.name) && prevStatus.get(r.site.name) !== r.status)
+    .map((r) => ({ situs: r.site.name, dari: prevStatus.get(r.site.name), ke: r.status }));
+
+  return { sejak: prevData.meta?.generatedAt || null, baru, diperbaiki, statusBerubah, cakupanBerubah };
+}
+
+export function eventAlerts(prevData, results, changes) {
+  const previous = new Map((prevData?.sites || []).map((site) => [site.name, site]));
+  const status = results
+    .filter((result) => {
+      const before = previous.get(result.site.name)?.status;
+      return (before === 'UP' && result.status === 'DOWN') || (before === 'DOWN' && result.status === 'UP');
+    })
+    .map((result) => ({ situs: result.site.name, dari: previous.get(result.site.name).status, ke: result.status }));
+  const critical = (changes?.baru || []).filter((issue) => issue.tingkat === 'Kritis');
+  const ssl = [];
+  for (const result of results) {
+    const oldDays = previous.get(result.site.name)?.sslDays;
+    const newDays = result.ssl?.ok ? result.ssl.daysLeft : null;
+    if (typeof oldDays !== 'number' || typeof newDays !== 'number') continue;
+    for (const threshold of [14, 7]) {
+      if (oldDays > threshold && newDays <= threshold) ssl.push({ situs: result.site.name, threshold, days: newDays });
+    }
+  }
+  return { status, critical, ssl };
+}

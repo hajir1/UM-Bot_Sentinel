@@ -1,0 +1,19 @@
+# Passive heuristics inspect fetched HTML only; customize these lists as needed.
+keywords:
+  - slot gacor
+  - judi online
+  - togel
+  - situs slot
+  - rtp live
+  - pragmatic
+  - casino online
+trustedDomains:
+  - google-analytics.com
+  - googletagmanager.com
+  - gstatic.com
+  - googleapis.com
+  - youtube.com
+  - youtube-nocookie.com
+  - facebook.net
+  - instagram.com
+  - cloudflare.com

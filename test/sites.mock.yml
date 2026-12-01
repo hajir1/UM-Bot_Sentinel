@@ -1,0 +1,25 @@
+# Konfigurasi khusus uji coba dengan situs tiruan (npm run test:mock)
+settings:
+  maxPages: 8
+  newestSitemapPages: 2
+  maxLinks: 50
+  maxImages: 20
+  crawlMaxPages: 200
+  concurrency: 4
+  siteConcurrency: 2
+  delayMs: 10
+  timeoutMs: 5000
+  homeRetryDelayMs: 0
+  slowMs: 3000
+  sslWarnDays: 30
+  ignoreLinkHosts: [instagram.com]
+sites:
+  - name: Situs Tiruan
+    url: http://localhost:8099/
+    tier: 1
+  - name: Situs Mati
+    url: http://localhost:8098/
+    tier: 2
+  - name: Situs Diblokir
+    url: http://localhost:8096/
+    tier: 3

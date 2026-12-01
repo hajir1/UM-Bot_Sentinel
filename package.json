@@ -1,0 +1,31 @@
+{
+  "name": "um-web-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bot pemantau kesehatan website Universitas Negeri Malang (read-only), laporan ke Telegram dalam bentuk spreadsheet.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node src/index.js --mode cepat --dry-run",
+    "dev:lengkap": "node src/index.js --mode lengkap --dry-run",
+    "dev:penuh": "node src/index.js --mode penuh --dry-run",
+    "dev:tier1": "node src/index.js --mode cepat --tier 1 --dry-run",
+    "dev:tier2": "node src/index.js --mode cepat --tier 2 --dry-run",
+    "dev:tier3": "node src/index.js --mode cepat --tier 3 --dry-run",
+    "dev:kirim": "node src/index.js --mode cepat",
+    "test:mock": "node test/run-mock.js",
+    "test:worker": "node worker/test.js",
+    "start": "node src/index.js",
+    "dashboard": "node dashboard/server.js",
+    "dashboard:demo": "node dashboard/server.js --demo"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "chrome-launcher": "^1.2.3",
+    "exceljs": "^4.4.0",
+    "js-yaml": "^4.3.2",
+    "lighthouse": "^12.8.2"
+  }
+}

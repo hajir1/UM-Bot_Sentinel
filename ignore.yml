@@ -1,0 +1,11 @@
+# Matching findings are excluded from scores and Telegram, but remain in the Excel report.
+# situs: optional site name; kode/jenis: optional finding code or type.
+# url: optional substring or regex pattern in /pattern/flags format; alasan is required.
+# sampai: optional expiration date in YYYY-MM-DD format; the rule expires after this date.
+# Example rule:
+# - situs: FT
+#   jenis: SEO
+#   url: "/arsip/"
+#   alasan: Konten arsip sudah diterima pengelola
+#   sampai: "2027-06-30"
+rules: []
