@@ -1,6 +1,6 @@
-name = "um-web-monitor-telegram"
+name = "um-web-sentinel"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
 [vars]
-GITHUB_REPO = "OWNER/REPOSITORY"
+GITHUB_REPO = "hajir1/UM-Bot_Sentinel"
