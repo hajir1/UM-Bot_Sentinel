@@ -179,6 +179,3 @@ Perkiraan jadwal baru: sekitar 30 run harian mode lengkap × 10–20 menit ditam
 
 Hasil `data.json` dan `history.json` disimpan pada branch `data` (satu commit yang diperbarui), sedangkan Excel dan isi `reports/` hanya diunggah sebagai artifact Actions dengan masa simpan 30 hari. File Excel tidak disimpan di branch utama.
 
-## Catatan
-- Sebaiknya beri tahu **UPT TIK** bahwa bot ini berjalan, supaya request dari IP GitHub tidak dianggap serangan dan diblokir.
-- Skor kesehatan = 100 − (30×Kritis + 10×Tinggi + 4×Sedang + 1×Rendah). Situs yang down mendapat skor 0. Situs yang diblokir firewall tidak dinilai.
