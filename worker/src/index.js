@@ -59,6 +59,7 @@ async function githubRequest(env, pathname, options = {}) {
         authorization: `Bearer ${env.GITHUB_TOKEN_DISPATCH}`,
         accept: options.raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
         'x-github-api-version': '2022-11-28',
+        'user-agent': 'um-web-monitor-worker',
         ...(options.body ? { 'content-type': 'application/json' } : {}),
       },
     });
