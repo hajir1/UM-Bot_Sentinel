@@ -19,6 +19,7 @@ import { buildDashboardData, appendHistory, mergeData } from './dashboardData.js
 import { compareIssues, eventAlerts } from './changes.js';
 import { applyIgnoreRules } from './ignore.js';
 import { selectSites } from './siteSelection.js';
+import { sendFullRunToGoogleSheets } from './googleSheets.js';
 
 import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -182,6 +183,20 @@ async function main() {
     }
   } else {
     console.log('TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID belum diisi: laporan tidak dikirim.');
+  }
+  if (MODE === 'penuh' && !DRY_RUN) {
+    try {
+      const sheetResult = await sendFullRunToGoogleSheets({
+        url: process.env.SHEETS_WEB_APP_URL,
+        token: process.env.SHEETS_WEB_APP_TOKEN,
+        results: checkedResults,
+        meta,
+      });
+      console.log(`Google Sheets diperbarui: ${sheetResult.addedIssues} temuan baru.`);
+    } catch (e) {
+      deliveryError = deliveryError || e;
+      console.error('Laporan tersimpan, tetapi pengiriman ke Google Sheets gagal:', e.message);
+    }
   }
   meta.durationSec = Math.round((Date.now() - t0) / 1000);
   meta.durasiMenit = (meta.durationSec / 60).toFixed(1);

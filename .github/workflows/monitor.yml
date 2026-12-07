@@ -66,6 +66,8 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MONITOR_HEADER: ${{ secrets.MONITOR_HEADER }}
+          SHEETS_WEB_APP_URL: ${{ secrets.SHEETS_WEB_APP_URL }}
+          SHEETS_WEB_APP_TOKEN: ${{ secrets.SHEETS_WEB_APP_TOKEN }}
         run: node src/index.js
 
       - name: Simpan data dashboard ke branch "data"
