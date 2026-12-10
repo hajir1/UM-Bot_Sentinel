@@ -366,11 +366,9 @@ export async function checkSite(site, settings, ctx = {}) {
     if (a.errorText) g('Tinggi', 'Bug', 'Halaman menampilkan teks error', `${url} → "${a.errorText}"`, '', url);
     if (!a.title) g('Sedang', 'SEO', 'Judul halaman (title) kosong', url, '', url);
     else {
-      if (a.title.length > 65) g('Rendah', 'SEO', 'Judul halaman terlalu panjang (>65 karakter)', url, '', url);
       titles.set(a.title, [...(titles.get(a.title) || []), url]);
     }
-    if (!a.desc) g('Rendah', 'SEO', 'Meta description kosong', url, 'Isi meta description lewat plugin SEO.', url);
-    else if (a.desc.length > 160) g('Rendah', 'SEO', 'Meta description terlalu panjang (>160 karakter)', url, '', url);
+    if (a.desc && a.desc.length > 160) g('Rendah', 'SEO', 'Meta description terlalu panjang (>160 karakter)', url, '', url);
     if (a.h1Count === 0) g('Sedang', 'SEO', 'Tidak ada H1', url, '', url);
     else if (a.h1Count > 1) g('Rendah', 'SEO', 'Lebih dari satu H1', url, '', url);
     if (!a.canonical) g('Rendah', 'SEO', 'Tag canonical tidak ada', url, '', url);

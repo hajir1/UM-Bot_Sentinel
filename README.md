@@ -11,7 +11,7 @@ Bot ini memantau kesehatan website Universitas Negeri Malang. Hasilnya dikirim k
 | Ketersediaan | Situs bisa diakses atau tidak, kode HTTP, waktu respons, dan redirect ke domain lain |
 | Bug | Halaman 404/500, teks error PHP/WordPress, link rusak (internal dan eksternal), gambar rusak |
 | Performa | Waktu respons server, dan pada mode lengkap Lighthouse mobile beranda (3 kali; nilai median dan rentang min–max untuk skor, LCP, CLS, TBT, dan metrik lainnya) |
-| SEO teknis | Title, meta description, H1, canonical, noindex, robots.txt, sitemap, viewport, lang, alt gambar, judul kembar |
+| SEO teknis | Title, panjang meta description, H1, canonical, noindex, robots.txt, sitemap, viewport, lang, alt gambar, judul kembar |
 | Keamanan (pasif) | SSL (valid dan sisa hari), redirect http ke https, security header, versi server/WordPress yang terlihat, mixed content, readme.html, directory listing |
 | Pemeliharaan | WordPress belum versi terbaru, SSL hampir habis |
 | Branding | Favicon, og:image/og:title (pratinjau saat dibagikan di medsos), tahun copyright footer yang usang, **konten tidak diperbarui > 30/90 hari** (dari sitemap) |

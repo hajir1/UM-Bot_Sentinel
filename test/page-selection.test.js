@@ -29,11 +29,8 @@ test('quick mode checks all menu pages before newest sitemap pages and stays wit
     assert.ok(result.pages.length <= 8);
     assert.deepEqual(result.pages.slice(1, 5).map((page) => page.from), ['menu', 'menu', 'menu', 'menu']);
     assert.deepEqual(result.pages.slice(5, 7).map((page) => page.from), ['sitemap', 'sitemap']);
-    const missingDescription = result.issues.find((issue) => issue.masalah.startsWith('Meta description kosong'));
-    assert.deepEqual(
-      missingDescription.pageUrls.sort(),
-      result.pages.filter((page) => page.status < 400 && page.desc === 0).map((page) => page.url).sort(),
-    );
+    assert.ok(result.pages.some((page) => page.status < 400 && page.desc === 0));
+    assert.ok(!result.issues.some((issue) => issue.masalah.startsWith('Meta description kosong')));
     assert.match(result.pages[5].url, /\/sitemap-only\/35\/$/);
     assert.equal(result.menuPagesNotChecked, 0);
     assert.equal(result.externalMenuLinks, 1);
@@ -58,6 +55,22 @@ test('records menu pages that do not fit while never exceeding maxPages', async 
     assert.ok(result.pages.length <= 3);
     assert.equal(result.menuPagesNotChecked, 2);
     assert.deepEqual(result.pages.slice(1).map((page) => page.from), ['menu', 'menu']);
+  } finally {
+    await Promise.all([server, blocked].map((item) => new Promise((resolve) => item.close(resolve))));
+  }
+});
+
+test('does not report a long page title as an issue', async () => {
+  const server = await startMockServer(8099);
+  const blocked = await startBlockedServer(8096);
+  try {
+    const result = await checkSite(
+      { name: 'Situs Tiruan', url: 'http://localhost:8099/long-title/' },
+      settings(1),
+      { mode: 'cepat' }
+    );
+    assert.ok(result.pages[0].titleLen > 65);
+    assert.ok(!result.issues.some((issue) => issue.masalah.includes('Judul halaman terlalu panjang')));
   } finally {
     await Promise.all([server, blocked].map((item) => new Promise((resolve) => item.close(resolve))));
   }

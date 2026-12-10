@@ -288,7 +288,7 @@ export async function buildWorkbook(results, meta, changes = null, { ignored = [
     { header: 'HTTP', key: 'status', width: 7, align: 'center', style: (c, r) => badge(c, ...(r.status >= 200 && r.status < 400 ? [C.okBg, C.okFg] : [C.badBg, C.badFg])) },
     { header: 'Respons (detik)', width: 9, align: 'center', numFmt: '0.0', value: (r) => (r.ms != null ? r.ms / 1000 : ''), style: (c, r) => r.ms != null && scoreBadge(c, -r.ms, -1500, -3000) },
     { header: 'Judul (title)', key: 'title', width: 40, wrap: true },
-    { header: 'Panjang Judul', key: 'titleLen', width: 8, align: 'center', style: (c) => (c.value > 65 || c.value === 0) && badge(c, C.midBg, C.midFg) },
+    { header: 'Panjang Judul', key: 'titleLen', width: 8, align: 'center', style: (c) => c.value === 0 && badge(c, C.midBg, C.midFg) },
     { header: 'Panjang Meta Desc', key: 'desc', width: 9, align: 'center', style: (c) => c.value === 0 && badge(c, C.midBg, C.midFg) },
     { header: 'Jumlah H1', key: 'h1Count', width: 7, align: 'center', style: (c) => c.value !== 1 && c.value !== '' && badge(c, C.midBg, C.midFg) },
     { header: 'Noindex', width: 8, align: 'center', value: (r) => (r.noindex ? 'YA' : ''), style: (c) => c.value && badge(c, C.badBg, C.badFg) },

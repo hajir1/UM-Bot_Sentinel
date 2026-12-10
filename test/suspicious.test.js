@@ -10,3 +10,9 @@ test('detects keyword content, hidden foreign links, and unusual embeds', () => 
   assert.equal(result.suspicious.externalEmbeds.length, 2);
   assert.ok(result.suspicious.externalEmbeds.every((url) => !url.includes('static.cloudflareinsights.com')));
 });
+
+test('does not flag trusted jsDelivr assets such as the Swiper CDN', () => {
+  const html = '<script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>';
+  const result = analyzePage(html, 'https://um.ac.id/', { trustedDomains: ['jsdelivr.net'] });
+  assert.deepEqual(result.suspicious.externalEmbeds, []);
+});

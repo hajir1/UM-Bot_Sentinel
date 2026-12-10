@@ -42,6 +42,8 @@ export function startMockServer(port = 8099) {
       ].map((p, i) => `<url><loc>http://localhost:${port}${p}</loc><lastmod>${new Date(Date.UTC(2026, 0, i + 1)).toISOString()}</lastmod></url>`).join('')}</urlset>`, 'application/xml');
     if (['/penerimaan/', '/pendidikan/', '/ppid/', '/kontak/'].includes(u))
       return send(200, page(u.slice(1, -1), '<p>Halaman menu</p>'));
+    if (u === '/long-title/')
+      return send(200, page('Judul contoh yang sengaja dibuat lebih dari enam puluh lima karakter untuk pengujian', '<p>Halaman uji judul.</p>'));
     if (SITEMAP_PAGES.includes(u))
       return send(200, page(`Sitemap ${u}`, '<p>Halaman berita dari sitemap</p>'));
     if (u === '/profil/') return send(200, page('Profil', '<p>Profil</p><h1>H1 kedua</h1>'));
