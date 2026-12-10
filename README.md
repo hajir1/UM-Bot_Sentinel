@@ -74,7 +74,7 @@ Buka repo, lalu **Settings → Secrets and variables → Actions → New reposit
 - `TELEGRAM_BOT_TOKEN`: token dari BotFather
 - `TELEGRAM_CHAT_ID`: chat id. Kalau tujuannya lebih dari satu, pisahkan dengan koma, misalnya `12345,-100987654`.
 - `MONITOR_HEADER` (opsional): header whitelist dari UPT TIK, misalnya `X-UM-Monitor: abc123`.
-- `SHEETS_WEB_APP_URL` dan `SHEETS_WEB_APP_TOKEN`: untuk mengirim hanya temuan dan skor ringkas pada mode penuh; petunjuk pemasangan Apps Script ada di [apps-script/Code.gs](./apps-script/Code.gs).
+- `SHEETS_WEB_APP_URL` dan `SHEETS_WEB_APP_TOKEN`: untuk mengirim temuan dan skor ringkas pada mode penuh; temuan yang berlaku pada banyak halaman dikirim sebagai satu baris per URL agar tiap halaman bisa ditindaklanjuti; petunjuk pemasangan Apps Script ada di [apps-script/Code.gs](./apps-script/Code.gs).
 
 Untuk Google Sheets, salin `apps-script/Code.gs` ke project Apps Script yang terhubung ke spreadsheet. Tambahkan Script Properties `SPREADSHEET_ID` dan `CHERIO_SHARED_TOKEN`, jalankan `setupSpreadsheet()` sekali, lalu deploy sebagai Web App (Execute as: Me; akses: Anyone). Simpan URL `/exec` dan token yang sama sebagai GitHub Actions secrets di atas. Jangan menaruh token di kode atau membagikannya ke chat.
 

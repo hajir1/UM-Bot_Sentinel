@@ -39,8 +39,17 @@ export async function checkSite(site, settings, ctx = {}) {
   }
   const started = Date.now();
   const issues = [];
-  const add = (tingkat, kategori, masalah, detail = '', halaman = site.url, saran = '') =>
-    issues.push({ situs: site.name, tingkat, kategori, masalah, detail: String(detail).slice(0, 1000), halaman, saran });
+  const add = (tingkat, kategori, masalah, detail = '', halaman = site.url, saran = '', pageUrls = []) =>
+    issues.push({
+      situs: site.name,
+      tingkat,
+      kategori,
+      masalah,
+      detail: String(detail).slice(0, 1000),
+      halaman,
+      saran,
+      ...(pageUrls.length ? { pageUrls } : {}),
+    });
 
   const run = limiter(S.concurrency, S.delayMs);
   const req = (url, o = {}) => run(() => request(url, { timeoutMs: S.timeoutMs, ...o }));
@@ -329,15 +338,18 @@ export async function checkSite(site, settings, ctx = {}) {
 
   // Masalah per halaman, digabung per jenis supaya laporan tidak kebanjiran
   const group = new Map();
-  const g = (tingkat, kategori, masalah, url, saran = '') => {
+  const g = (tingkat, kategori, masalah, detail, saran = '', pageUrl = '') => {
     const k = `${tingkat}|${kategori}|${masalah}`;
-    if (!group.has(k)) group.set(k, { tingkat, kategori, masalah, urls: [], saran });
-    group.get(k).urls.push(url);
+    if (!group.has(k)) group.set(k, { tingkat, kategori, masalah, urls: [], pageUrls: [], saran });
+    const item = group.get(k);
+    item.urls.push(detail);
+    if (Array.isArray(pageUrl)) item.pageUrls.push(...pageUrl);
+    else if (pageUrl) item.pageUrls.push(pageUrl);
   };
   for (const p of result.pages) {
     const from = p.from && p.from !== 'sitemap' ? ` ← ditautkan dari ${p.from}` : p.from === 'sitemap' ? ' ← dari sitemap' : '';
-    if (p.status === 0) g('Tinggi', 'Bug', 'Halaman tidak bisa dibuka', `${p.url} (${p.error})${from}`);
-    else if (p.status >= 400) g(p.status >= 500 ? 'Kritis' : 'Tinggi', 'Bug', `Halaman error HTTP ${p.status}`, `${p.url}${from}`, 'Perbaiki link/halaman atau buat redirect 301 ke halaman yang benar.');
+    if (p.status === 0) g('Tinggi', 'Bug', 'Halaman tidak bisa dibuka', `${p.url} (${p.error})${from}`, '', p.url);
+    else if (p.status >= 400) g(p.status >= 500 ? 'Kritis' : 'Tinggi', 'Bug', `Halaman error HTTP ${p.status}`, `${p.url}${from}`, 'Perbaiki link/halaman atau buat redirect 301 ke halaman yang benar.', p.url);
   }
   const titles = new Map();
   for (const { url, a } of analyses) {
@@ -351,25 +363,33 @@ export async function checkSite(site, settings, ctx = {}) {
       const isHome = url === home.url;
       add(isHome && indicators.length > 1 ? 'Kritis' : 'Tinggi', 'Konten mencurigakan', 'Indikator konten atau sumber eksternal mencurigakan', indicators.join('\n'), url, 'Verifikasi konten dan sumber daya secara manual sebelum menghapusnya.');
     }
-    if (a.errorText) g('Tinggi', 'Bug', 'Halaman menampilkan teks error', `${url} → "${a.errorText}"`);
-    if (!a.title) g('Sedang', 'SEO', 'Judul halaman (title) kosong', url);
+    if (a.errorText) g('Tinggi', 'Bug', 'Halaman menampilkan teks error', `${url} → "${a.errorText}"`, '', url);
+    if (!a.title) g('Sedang', 'SEO', 'Judul halaman (title) kosong', url, '', url);
     else {
-      if (a.title.length > 65) g('Rendah', 'SEO', 'Judul halaman terlalu panjang (>65 karakter)', url);
+      if (a.title.length > 65) g('Rendah', 'SEO', 'Judul halaman terlalu panjang (>65 karakter)', url, '', url);
       titles.set(a.title, [...(titles.get(a.title) || []), url]);
     }
-    if (!a.desc) g('Rendah', 'SEO', 'Meta description kosong', url, 'Isi meta description lewat plugin SEO.');
-    else if (a.desc.length > 160) g('Rendah', 'SEO', 'Meta description terlalu panjang (>160 karakter)', url);
-    if (a.h1Count === 0) g('Sedang', 'SEO', 'Tidak ada H1', url);
-    else if (a.h1Count > 1) g('Rendah', 'SEO', 'Lebih dari satu H1', url);
-    if (!a.canonical) g('Rendah', 'SEO', 'Tag canonical tidak ada', url);
-    if (a.mixed.length) g('Sedang', 'Keamanan', 'Mixed content (aset http:// di halaman https://)', `${url} → ${a.mixed.slice(0, 3).join(', ')}`, 'Ganti URL aset menjadi https://.');
-    if (a.imgNoAlt) g('Rendah', 'SEO', 'Gambar tanpa atribut alt', `${url} (${a.imgNoAlt} gambar)`);
-    if (url !== home.url && a.noindex) g('Sedang', 'SEO', 'Halaman diberi noindex', url);
+    if (!a.desc) g('Rendah', 'SEO', 'Meta description kosong', url, 'Isi meta description lewat plugin SEO.', url);
+    else if (a.desc.length > 160) g('Rendah', 'SEO', 'Meta description terlalu panjang (>160 karakter)', url, '', url);
+    if (a.h1Count === 0) g('Sedang', 'SEO', 'Tidak ada H1', url, '', url);
+    else if (a.h1Count > 1) g('Rendah', 'SEO', 'Lebih dari satu H1', url, '', url);
+    if (!a.canonical) g('Rendah', 'SEO', 'Tag canonical tidak ada', url, '', url);
+    if (a.mixed.length) g('Sedang', 'Keamanan', 'Mixed content (aset http:// di halaman https://)', `${url} → ${a.mixed.slice(0, 3).join(', ')}`, 'Ganti URL aset menjadi https://.', url);
+    if (a.imgNoAlt) g('Rendah', 'SEO', 'Gambar tanpa atribut alt', `${url} (${a.imgNoAlt} gambar)`, '', url);
+    if (url !== home.url && a.noindex) g('Sedang', 'SEO', 'Halaman diberi noindex', url, '', url);
   }
-  for (const [t, urls] of titles) if (urls.length > 1) g('Rendah', 'SEO', 'Judul halaman kembar', `"${t}" → ${urls.join(', ')}`);
+  for (const [t, urls] of titles) if (urls.length > 1) g('Rendah', 'SEO', 'Judul halaman kembar', `"${t}" → ${urls.join(', ')}`, '', urls);
   for (const v of group.values()) {
     const n = v.urls.length;
-    add(v.tingkat, v.kategori, n > 1 ? `${v.masalah} (${n} halaman)` : v.masalah, v.urls.slice(0, 8).join('\n') + (n > 8 ? `\n… +${n - 8} lagi` : ''), (v.urls[0].match(/https?:\/\/[^\s,]+/) || [site.url])[0], v.saran);
+    add(
+      v.tingkat,
+      v.kategori,
+      n > 1 ? `${v.masalah} (${n} halaman)` : v.masalah,
+      v.urls.slice(0, 8).join('\n') + (n > 8 ? `\n… +${n - 8} lagi` : ''),
+      (v.urls[0].match(/https?:\/\/[^\s,]+/) || [site.url])[0],
+      v.saran,
+      [...new Set(v.pageUrls)],
+    );
   }
 
   // ---------- 7. Link rusak ----------

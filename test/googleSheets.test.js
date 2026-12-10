@@ -31,6 +31,24 @@ test('Google Sheets payload contains findings and one compact score summary', ()
   assert.equal('pages' in payload, false);
 });
 
+test('Google Sheets payload expands grouped findings into one actionable row per page', () => {
+  const payload = buildGoogleSheetsPayload([{
+    status: 'UP',
+    issues: [{
+      ...issue,
+      masalah: 'Meta description kosong (3 halaman)',
+      detail: 'https://um.example/a\nhttps://um.example/b\n… +1 lagi',
+      pageUrls: ['https://um.example/a', 'https://um.example/b', 'https://um.example/c'],
+    }],
+  }], { modeKey: 'penuh' }, 'secret');
+
+  assert.deepEqual(payload.issues.map(({ masalah, detail, halaman }) => ({ masalah, detail, halaman })), [
+    { masalah: 'Meta description kosong', detail: '', halaman: 'https://um.example/a' },
+    { masalah: 'Meta description kosong', detail: '', halaman: 'https://um.example/b' },
+    { masalah: 'Meta description kosong', detail: '', halaman: 'https://um.example/c' },
+  ]);
+});
+
 test('Google Sheets delivery requires credentials and reports rejected responses', async () => {
   await assert.rejects(
     sendFullRunToGoogleSheets({ url: '', token: 'secret', results: [], meta: { modeKey: 'penuh' } }),

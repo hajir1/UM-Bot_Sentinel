@@ -12,8 +12,21 @@ function toSheetIssue(issue) {
   };
 }
 
+function toSheetIssues(issue) {
+  const row = toSheetIssue(issue);
+  const pages = [...new Set(issue.pageUrls || [])].filter(Boolean);
+  if (!pages.length) return [row];
+
+  return pages.map((halaman) => ({
+    ...row,
+    masalah: row.masalah.replace(/\s+\(\d+ halaman\)$/, ''),
+    detail: '',
+    halaman,
+  }));
+}
+
 export function buildGoogleSheetsPayload(results, meta, token) {
-  const issues = results.flatMap((result) => result.issues.map(toSheetIssue));
+  const issues = results.flatMap((result) => result.issues.flatMap(toSheetIssues));
   const scores = results
     .map((result) => healthScore(result.issues, result.status))
     .filter((score) => Number.isFinite(score));

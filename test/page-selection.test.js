@@ -29,6 +29,11 @@ test('quick mode checks all menu pages before newest sitemap pages and stays wit
     assert.ok(result.pages.length <= 8);
     assert.deepEqual(result.pages.slice(1, 5).map((page) => page.from), ['menu', 'menu', 'menu', 'menu']);
     assert.deepEqual(result.pages.slice(5, 7).map((page) => page.from), ['sitemap', 'sitemap']);
+    const missingDescription = result.issues.find((issue) => issue.masalah.startsWith('Meta description kosong'));
+    assert.deepEqual(
+      missingDescription.pageUrls.sort(),
+      result.pages.filter((page) => page.status < 400 && page.desc === 0).map((page) => page.url).sort(),
+    );
     assert.match(result.pages[5].url, /\/sitemap-only\/35\/$/);
     assert.equal(result.menuPagesNotChecked, 0);
     assert.equal(result.externalMenuLinks, 1);
