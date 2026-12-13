@@ -304,9 +304,29 @@ export async function checkSite(site, settings, ctx = {}) {
   result.sitemapUrlCount = sitemapUrls.length;
 
   // ---------- 6. Cek tiap halaman (mode penuh: crawl mengikuti link internal) ----------
-  const analyses = [{ url: home.url, a: homeA }];
+  const saved = full && ctx.crawlState?.version === 1 &&
+    ctx.crawlState.site === site.name && ctx.crawlState.siteUrl === site.url
+    ? ctx.crawlState
+    : null;
+  const analyses = [
+    { url: home.url, a: homeA },
+    ...(saved?.analyses || []).filter((item) => item.url !== home.url),
+  ];
   const pageSet = new Set([home.url]);
   result.pages.push({ ...pageRow(home.url, home, homeA), from: 'beranda' });
+  if (saved) {
+    const savedSeen = new Set(saved.seen || []);
+    const newlyDiscovered = queue.filter((url) => !savedSeen.has(url));
+    const previousPages = (saved.pages || []).filter((page) => page.url !== home.url);
+    result.pages.push(...previousPages);
+    previousPages.forEach((page) => {
+      pageSet.add(page.url);
+      if (page.finalUrl) pageSet.add(page.finalUrl);
+    });
+    (saved.seen || []).forEach((url) => seen.add(url));
+    (saved.foundOn || []).forEach(([url, from]) => foundOn.set(url, from));
+    queue.splice(0, queue.length, ...new Set([...(saved.queue || []), ...newlyDiscovered]));
+  }
   const checkPage = async (p) => {
     const r = await req(p);
     pageSet.add(p);
@@ -322,9 +342,42 @@ export async function checkSite(site, settings, ctx = {}) {
     return { ...pageRow(p, r, a), from: foundOn.get(p) || '' };
   };
   let lastLog = Date.now();
+  let pagesSinceCheckpoint = 0;
+  const checkpointPages = Math.max(1, Math.floor(Number(ctx.crawlCheckpointPages) || 200));
   while (queue.length && result.pages.length < S.maxPages) {
-    const batch = queue.splice(0, Math.min(S.concurrency * 5, S.maxPages - result.pages.length));
+    const untilCheckpoint = full && ctx.onCrawlCheckpoint
+      ? checkpointPages - pagesSinceCheckpoint
+      : S.concurrency * 5;
+    const batch = queue.splice(0, Math.min(S.concurrency * 5, untilCheckpoint, S.maxPages - result.pages.length));
     result.pages.push(...(await Promise.all(batch.map(checkPage))));
+    pagesSinceCheckpoint += batch.length;
+    if (full && ctx.onCrawlCheckpoint &&
+      (pagesSinceCheckpoint >= checkpointPages || !queue.length || result.pages.length >= S.maxPages)) {
+      if (queue.length && result.pages.length < S.maxPages) {
+        await ctx.onCrawlCheckpoint({
+          version: 1,
+          site: site.name,
+          siteUrl: site.url,
+          pages: result.pages.filter((page) => page.url !== home.url),
+          analyses: analyses.filter((item) => item.url !== home.url),
+          queue: queue.slice(),
+          seen: [...seen],
+          foundOn: [...foundOn],
+        });
+      } else if (!queue.length) {
+        await ctx.onCrawlCheckpoint({
+          version: 1,
+          site: site.name,
+          siteUrl: site.url,
+          pages: result.pages.filter((page) => page.url !== home.url),
+          analyses: analyses.filter((item) => item.url !== home.url),
+          queue: [],
+          seen: [...seen],
+          foundOn: [...foundOn],
+        });
+      }
+      pagesSinceCheckpoint = 0;
+    }
     if (full && Date.now() - lastLog > 30000) {
       console.log(`  … ${site.name}: ${result.pages.length} halaman dicek, ${queue.length} antre`);
       lastLog = Date.now();
@@ -371,7 +424,6 @@ export async function checkSite(site, settings, ctx = {}) {
     else {
       titles.set(a.title, [...(titles.get(a.title) || []), url]);
     }
-    if (a.desc && a.desc.length > 160) g('Rendah', 'SEO', 'Meta description terlalu panjang (>160 karakter)', url, '', url);
     if (a.h1Count === 0) g('Sedang', 'SEO', 'Tidak ada H1', url, '', url);
     else if (a.h1Count > 1) g('Rendah', 'SEO', 'Lebih dari satu H1', url, '', url);
     if (!a.canonical) g('Rendah', 'SEO', 'Tag canonical tidak ada', url, '', url);

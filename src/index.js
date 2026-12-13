@@ -7,9 +7,10 @@
 //   --dry-run / DRY_RUN=1  jangan kirim ke Telegram, hanya simpan file di reports/
 //   TELEGRAM_BOT_TOKEN   token dari @BotFather (kosong = tidak kirim, hanya simpan file)
 //   TELEGRAM_CHAT_ID     chat id tujuan; boleh beberapa dipisah koma
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, unlink, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import yaml from 'js-yaml';
 import { checkSite } from './checkSite.js';
 import { limiter, request, setExtraHeaders } from './http.js';
@@ -20,6 +21,7 @@ import { compareIssues, detectContentChanges, eventAlerts } from './changes.js';
 import { applyIgnoreRules } from './ignore.js';
 import { selectSites } from './siteSelection.js';
 import { sendFullRunToGoogleSheets } from './googleSheets.js';
+import { allocatePageBudget } from './pageBudget.js';
 
 import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -72,14 +74,47 @@ async function main() {
   const t0 = Date.now();
   const cfg = yaml.load(await readFile(path.resolve(ROOT, SITES_FILE), 'utf8'));
   const allSites = cfg.sites || [];
-  const { sites, requestedNames, tierSelection, checkedTiers } = selectSites(allSites, ONLY, TIER, SITES_FILE);
+  const selection = selectSites(allSites, ONLY, TIER, SITES_FILE);
+  let sites = selection.sites;
+  const { requestedNames, tierSelection, checkedTiers } = selection;
   const settings = cfg.settings || {};
+  const totalPageBudget = process.env.TOTAL_MAX_PAGES
+    ? Number(process.env.TOTAL_MAX_PAGES)
+    : null;
+  if (totalPageBudget !== null) {
+    if (MODE === 'penuh') throw new Error('TOTAL_MAX_PAGES hanya berlaku untuk mode cepat atau lengkap.');
+    sites = allocatePageBudget(sites, totalPageBudget, Number(settings.maxPages || 12));
+  }
+  const outDir = path.resolve(ROOT, 'reports');
+  await mkdir(outDir, { recursive: true });
+  const crawlStateFile = path.join(outDir, 'crawl-state.json.gz');
+  let crawlStates = {};
+  try {
+    crawlStates = JSON.parse(gunzipSync(await readFile(crawlStateFile)).toString('utf8')).sites || {};
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw new Error(`Gagal membaca progres crawl: ${error.message}`);
+  }
+  let crawlStateWrite = Promise.resolve();
+  const persistCrawlStates = () => {
+    crawlStateWrite = crawlStateWrite.then(async () => {
+      if (Object.keys(crawlStates).length) {
+        await writeFile(crawlStateFile, gzipSync(JSON.stringify({ version: 1, sites: crawlStates })));
+      } else {
+        try {
+          await unlink(crawlStateFile);
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+    });
+    return crawlStateWrite;
+  };
   // Header whitelist: dari sites.yml (extraHeaders) dan/atau secret MONITOR_HEADER="Nama: nilai"
   const extra = { ...(settings.extraHeaders || {}) };
   const mh = process.env.MONITOR_HEADER || '';
   if (mh.includes(':')) extra[mh.slice(0, mh.indexOf(':')).trim()] = mh.slice(mh.indexOf(':') + 1).trim();
   setExtraHeaders(extra);
-  console.log(`Mode ${MODE}, ${sites.length} situs`);
+  console.log(`Mode ${MODE}, ${sites.length} situs${totalPageBudget ? `, maksimal ${totalPageBudget} halaman total` : ''}`);
 
   const suspiciousConfig = yaml.load(await readFile(path.join(ROOT, 'suspicious.yml'), 'utf8')) || {};
   const ignoreConfig = yaml.load(await readFile(path.join(ROOT, 'ignore.yml'), 'utf8')) || {};
@@ -102,7 +137,22 @@ async function main() {
       run(async () => {
         console.log(`▶ ${site.name} (${site.url})`);
         try {
-          const r = await checkSite(site, settings, ctx);
+          const r = await checkSite(site, settings, {
+            ...ctx,
+            crawlState: crawlStates[site.name],
+            crawlCheckpointPages: 200,
+            onCrawlCheckpoint: MODE === 'penuh'
+              ? async (state) => {
+                crawlStates[site.name] = state;
+                await persistCrawlStates();
+              }
+              : undefined,
+          });
+          const fullPageLimit = site.crawlMaxPages ?? settings.crawlMaxPages ?? 1500;
+          if (MODE === 'penuh' && (!r.pagesNotChecked || r.pages.length >= fullPageLimit)) {
+            delete crawlStates[site.name];
+            await persistCrawlStates();
+          }
           console.log(`✔ ${site.name}: ${r.status}, ${r.issues.length} masalah, ${Math.round(r.durationMs / 1000)} dtk`);
           return r;
         } catch (e) {
@@ -135,8 +185,6 @@ async function main() {
     waktuWib: wib(),
     durasiMenit: ((Date.now() - t0) / 60000).toFixed(1),
   };
-  const outDir = path.resolve(ROOT, 'reports');
-  await mkdir(outDir, { recursive: true });
   const stamp = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta', dateStyle: 'short', timeStyle: 'short' })
     .format(new Date())
     .replace(' ', '_')
@@ -164,13 +212,29 @@ async function main() {
   // cek sebagian situs: gabungkan dengan data sebelumnya supaya dashboard tetap lengkap
   if ((requestedNames.length || tierSelection.length) && prevData) data = mergeData(prevData, data, allSites.map((s) => s.name));
   data.changes = changes;
-  const text = telegramSummary(checkedResults, meta, changes);
+  let deliveryError = null;
+  let spreadsheetUrl = '';
+  if (MODE === 'penuh' && !DRY_RUN) {
+    try {
+      const sheetResult = await sendFullRunToGoogleSheets({
+        url: process.env.SHEETS_WEB_APP_URL,
+        token: process.env.SHEETS_WEB_APP_TOKEN,
+        results: checkedResults,
+        meta,
+      });
+      spreadsheetUrl = sheetResult.spreadsheetUrl || process.env.SHEETS_SPREADSHEET_URL || '';
+      console.log(`Google Sheets diperbarui: ${sheetResult.addedIssues} temuan baru, ${sheetResult.skippedDuplicates || 0} duplikat dilewati.`);
+    } catch (e) {
+      deliveryError = e;
+      console.error('Laporan tersimpan, tetapi pengiriman ke Google Sheets gagal:', e.message);
+    }
+  }
+  const text = telegramSummary(checkedResults, { ...meta, spreadsheetUrl }, changes);
   console.log('\n' + text.replace(/<[^>]+>/g, '') + '\n');
   console.log('Laporan:', file);
 
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatIds = (process.env.TELEGRAM_CHAT_ID || '').split(',').map((s) => s.trim()).filter(Boolean);
-  let deliveryError = null;
   if (DRY_RUN) {
     console.log('Mode uji (--dry-run): laporan tidak dikirim ke Telegram.');
   } else if (token && chatIds.length) {
@@ -187,20 +251,6 @@ async function main() {
     }
   } else {
     console.log('TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID belum diisi: laporan tidak dikirim.');
-  }
-  if (MODE === 'penuh' && !DRY_RUN) {
-    try {
-      const sheetResult = await sendFullRunToGoogleSheets({
-        url: process.env.SHEETS_WEB_APP_URL,
-        token: process.env.SHEETS_WEB_APP_TOKEN,
-        results: checkedResults,
-        meta,
-      });
-      console.log(`Google Sheets diperbarui: ${sheetResult.addedIssues} temuan baru, ${sheetResult.skippedDuplicates || 0} duplikat dilewati.`);
-    } catch (e) {
-      deliveryError = deliveryError || e;
-      console.error('Laporan tersimpan, tetapi pengiriman ke Google Sheets gagal:', e.message);
-    }
   }
   meta.durationSec = Math.round((Date.now() - t0) / 1000);
   meta.durasiMenit = (meta.durationSec / 60).toFixed(1);

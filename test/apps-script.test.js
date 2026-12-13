@@ -11,6 +11,10 @@ class MockSheet {
     this.rows = rows.map((row) => row.slice());
   }
 
+  getName() {
+    return this.name;
+  }
+
   getLastRow() {
     let last = this.rows.length;
     while (last && !this.rows[last - 1].some((value) => value !== '' && value != null)) last--;
@@ -28,6 +32,12 @@ class MockSheet {
   appendRow(row) {
     this.rows.push(row.slice());
   }
+
+  isSheetHidden() {
+    return false;
+  }
+
+  hideSheet() {}
 }
 
 class MockRange {
@@ -61,7 +71,9 @@ class MockRange {
     return null;
   }
 
-  setDataValidation() {}
+  setDataValidation(validation) {
+    this.validation = validation;
+  }
 }
 
 function runPost(existingRows, issues) {
@@ -75,6 +87,8 @@ function runPost(existingRows, issues) {
       sheets.set(name, sheet);
       return sheet;
     },
+    getSheets: () => [...sheets.values()],
+    getUrl: () => 'https://docs.google.com/spreadsheets/d/test-sheet/edit',
   };
   const context = vm.createContext({
     PropertiesService: {
@@ -82,7 +96,25 @@ function runPost(existingRows, issues) {
         getProperty: (name) => ({ CHERIO_SHARED_TOKEN: 'test-token', SPREADSHEET_ID: 'test-sheet' })[name],
       }),
     },
-    SpreadsheetApp: { openById: () => spreadsheet },
+    SpreadsheetApp: {
+      openById: () => spreadsheet,
+      newDataValidation: () => ({
+        requireValueInList() { return this; },
+        setAllowInvalid() { return this; },
+        build() { return { type: 'list' }; },
+      }),
+    },
+    Utilities: {
+      formatDate(date, timeZone) {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+          timeZone,
+          year: 'numeric',
+          month: '2-digit',
+        }).formatToParts(date);
+        const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+        return `${values.year}-${values.month}`;
+      },
+    },
     ContentService: {
       MimeType: { JSON: 'application/json' },
       createTextOutput: (content) => ({
@@ -104,7 +136,17 @@ function runPost(existingRows, issues) {
       }),
     },
   });
-  return { body: JSON.parse(response.content), sheet: sheets.get('Masalah') };
+  const month = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(new Date());
+  const date = Object.fromEntries(month.map((part) => [part.type, part.value]));
+  return {
+    body: JSON.parse(response.content),
+    sheet: sheets.get(`Masalah-${date.year}-${date.month}`),
+    index: sheets.get('Issue_Index'),
+  };
 }
 
 const headers = [
@@ -126,11 +168,12 @@ test('exact findings are not appended again regardless of status or recurrence l
     detail: 'Script/iframe asing: about:blank',
     halaman: 'https://um.example/page/',
   };
-  const { body, sheet } = runPost(existing, [issue]);
+  const { body, sheet, index } = runPost(existing, [issue]);
 
   assert.equal(body.addedIssues, 0);
   assert.equal(body.skippedDuplicates, 1);
-  assert.equal(sheet.getLastRow(), 2);
+  assert.equal(sheet.getLastRow(), 1);
+  assert.equal(index.getLastRow(), 2);
 });
 
 test('exact findings are skipped regardless of status, while different pages are appended', () => {
@@ -152,6 +195,6 @@ test('exact findings are skipped regardless of status, while different pages are
 
   assert.equal(body.addedIssues, 1);
   assert.equal(body.skippedDuplicates, 1);
-  assert.equal(sheet.getLastRow(), 3);
-  assert.equal(sheet.rows[2][5], 'Script/iframe asing: about:blank');
+  assert.equal(sheet.getLastRow(), 2);
+  assert.equal(sheet.rows[1][5], 'Script/iframe asing: about:blank');
 });

@@ -1,6 +1,10 @@
 const TELEGRAM_API = 'https://api.telegram.org';
 const GITHUB_API = 'https://api.github.com';
 const MODES = new Set(['cepat', 'lengkap', 'penuh']);
+const FULL_CRAWL_SITE = 'UM (Utama)';
+const DAILY_RUN_LIMIT = 10;
+const DAILY_FULL_LIMIT = 1;
+const RUN_COOLDOWN_SECONDS = 60;
 export const SITE_NAMES = [
   'UM (Utama)', 'FMIPA', 'FEB', 'FT', 'FIK', 'FIS', 'FPsi', 'FV', 'FK', 'FIP',
   'Sastra', 'Pascasarjana', 'Sustainability', 'LP2M', 'PMB / Seleksi', 'Warta UM', 'Journal UM',
@@ -104,6 +108,47 @@ function triggerName(user) {
   return `telegram:${user?.username ? `@${user.username}` : `user-${user?.id ?? 'unknown'}`}`;
 }
 
+function jakartaDate(now = new Date()) {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+async function checkUsage(env, user, mode) {
+  if (!env.BOT_STATE) return { error: 'Penyimpanan kuota belum dikonfigurasi. Hubungi admin.' };
+  const userId = String(user?.id ?? '');
+  if (!userId) return { error: 'ID pengguna Telegram tidak tersedia.' };
+  const cooldownKey = `cooldown:${userId}`;
+  const quotaKey = `quota:${jakartaDate()}:${userId}:${mode === 'penuh' ? 'penuh' : 'standar'}`;
+  try {
+    if (await env.BOT_STATE.get(cooldownKey)) return { error: 'Tunggu satu menit sebelum meminta pengecekan lagi.' };
+    const used = Number(await env.BOT_STATE.get(quotaKey) || 0);
+    const limit = mode === 'penuh' ? DAILY_FULL_LIMIT : DAILY_RUN_LIMIT;
+    if (used >= limit) {
+      return {
+        error: mode === 'penuh'
+          ? 'Kuota crawl penuh kamu hari ini sudah digunakan. Coba lagi besok WIB.'
+          : `Kuota pengecekan harian (${DAILY_RUN_LIMIT} kali) kamu sudah digunakan. Coba lagi besok WIB.`,
+      };
+    }
+    return { cooldownKey, quotaKey, used };
+  } catch {
+    return { error: 'Penyimpanan kuota tidak dapat diakses. Coba lagi nanti atau hubungi admin.' };
+  }
+}
+
+async function recordUsage(env, usage) {
+  try {
+    await env.BOT_STATE.put(usage.quotaKey, String(usage.used + 1), { expirationTtl: 172800 });
+    await env.BOT_STATE.put(usage.cooldownKey, '1', { expirationTtl: RUN_COOLDOWN_SECONDS });
+  } catch {
+    throw new Error('Run dimulai, tetapi kuota tidak dapat dicatat. Hubungi admin.');
+  }
+}
+
 async function dispatch(env, { mode, tier = '', only = '', user }) {
   try {
     const pending = [];
@@ -124,9 +169,12 @@ async function dispatch(env, { mode, tier = '', only = '', user }) {
 }
 
 async function startRun(env, chatId, user, options) {
+  const usage = await checkUsage(env, user, options.mode);
+  if (usage.error) return reply(env, chatId, usage.error);
   const result = await dispatch(env, { ...options, user });
   if (result.busy) return reply(env, chatId, 'Sudah ada run yang sedang berjalan atau mengantre. Coba lagi setelah run selesai.');
   if (result.error) return reply(env, chatId, result.error);
+  await recordUsage(env, usage);
   const siteLabel = options.only || (options.tier ? `Tier ${options.tier}` : 'semua situs');
   return reply(env, chatId, `Pengecekan ${escapeHtml(options.mode)} untuk ${escapeHtml(siteLabel)} dimulai, hasil menyusul.`);
 }
@@ -183,7 +231,7 @@ async function handleCallback(update, env) {
   const chatId = query.message.chat.id;
   await sendTelegram(env, 'answerCallbackQuery', { callback_query_id: query.id });
   if (query.data === 'full:no') return reply(env, chatId, 'Pengecekan penuh dibatalkan.');
-  if (query.data === 'full:yes') return startRun(env, chatId, query.from, { mode: 'penuh' });
+  if (query.data === 'full:yes') return startRun(env, chatId, query.from, { mode: 'penuh', tier: '1' });
   return null;
 }
 
@@ -197,7 +245,7 @@ async function handleMessage(update, env) {
   if (name === 'status') return showStatus(env, chatId);
   if (name === 'laporan') return showReport(env, chatId);
   if (name === 'penuh') {
-    return reply(env, chatId, 'Mode penuh dapat memakan waktu 1–3 jam. Jalankan?', {
+    return reply(env, chatId, 'Crawl penuh UM (Tier 1) dapat memakan waktu lama. Kuota: 1 kali per pengguna per hari WIB. Jalankan?', {
       reply_markup: { inline_keyboard: [[
         { text: 'Ya, jalankan', callback_data: 'full:yes' },
         { text: 'Batal', callback_data: 'full:no' },
@@ -207,6 +255,9 @@ async function handleMessage(update, env) {
   if (name === 'cek') {
     const check = parseSiteCheck(args);
     if (!check) return reply(env, chatId, 'Nama situs tidak dikenal atau format perintah salah. Gunakan /help untuk daftar situs dan mode.');
+    if (check.mode === 'penuh' && check.site !== FULL_CRAWL_SITE) {
+      return reply(env, chatId, 'Mode penuh lewat Telegram hanya tersedia untuk UM (Utama).');
+    }
     return startRun(env, chatId, message.from, { mode: check.mode, only: check.site });
   }
   const presets = {

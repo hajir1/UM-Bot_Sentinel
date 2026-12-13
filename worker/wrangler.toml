@@ -4,3 +4,8 @@ compatibility_date = "2026-12-01"
 
 [vars]
 GITHUB_REPO = "hajir1/UM-Bot_Sentinel"
+
+# Buat namespace dengan `wrangler kv namespace create UM_BOT_STATE`, lalu aktifkan:
+# [[kv_namespaces]]
+# binding = "BOT_STATE"
+# id = "ID_NAMESPACE_HASIL_PERINTAH"

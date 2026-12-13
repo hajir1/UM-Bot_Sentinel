@@ -3,7 +3,7 @@ name: Monitor Web UM
 on:
   schedule:
     # Waktu GitHub dalam UTC. WIB = UTC + 7.
-    - cron: '0 23 * * *'        # 06:00 WIB harian -> mode lengkap, Tier 1
+    - cron: '0 17,1,9 * * *'    # 00:00, 08:00, 16:00 WIB -> audit ringan, maksimal 100 halaman total
     - cron: '0 18 * * 6'        # Minggu 01:00 WIB -> mode penuh, Tier 1
   workflow_dispatch:
     inputs:
@@ -30,7 +30,7 @@ on:
 
 concurrency:
   group: monitor-web-um
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: write   # untuk menyimpan data dashboard ke branch "data"
@@ -55,19 +55,22 @@ jobs:
           if git fetch --depth 1 origin data 2>/dev/null; then
             git show FETCH_HEAD:data.json > reports/data.json || rm -f reports/data.json
             git show FETCH_HEAD:history.json > reports/history.json || rm -f reports/history.json
+            git show FETCH_HEAD:crawl-state.json.gz > reports/crawl-state.json.gz || rm -f reports/crawl-state.json.gz
           fi
 
       - name: Cek semua website & kirim laporan
         env:
-          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '0 23 * * *' && 'lengkap' || 'penuh') }}
-          TIER: ${{ github.event_name == 'schedule' && '1' || inputs.tier }}
+          MODE: ${{ github.event_name == 'schedule' && github.event.schedule == '0 18 * * 6' && 'penuh' || (github.event_name == 'schedule' && 'cepat' || inputs.mode) }}
+          TIER: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 18 * * 6' && '1' || '') || (inputs.mode == 'penuh' && inputs.tier == '' && inputs.only == '' && '1' || inputs.tier) }}
           ONLY: ${{ inputs.only }}
-          TRIGGER: ${{ github.event_name == 'workflow_dispatch' && inputs.trigger || (github.event.schedule == '0 23 * * *' && 'jadwal-harian' || (github.event.schedule == '0 18 * * 6' && 'jadwal-mingguan' || 'manual')) }}
+          TOTAL_MAX_PAGES: ${{ github.event_name == 'schedule' && github.event.schedule != '0 18 * * 6' && '100' || '' }}
+          TRIGGER: ${{ github.event_name == 'workflow_dispatch' && inputs.trigger || (github.event.schedule == '0 18 * * 6' && 'jadwal-mingguan' || (github.event_name == 'schedule' && 'jadwal-ringan' || 'manual')) }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MONITOR_HEADER: ${{ secrets.MONITOR_HEADER }}
           SHEETS_WEB_APP_URL: ${{ secrets.SHEETS_WEB_APP_URL }}
           SHEETS_WEB_APP_TOKEN: ${{ secrets.SHEETS_WEB_APP_TOKEN }}
+          SHEETS_SPREADSHEET_URL: ${{ secrets.SHEETS_SPREADSHEET_URL }}
         run: node src/index.js
 
       - name: Simpan data dashboard ke branch "data"
@@ -75,10 +78,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ -f reports/data.json ] || exit 0
+          if [ ! -f reports/data.json ] && [ ! -f reports/history.json ] && [ ! -f reports/crawl-state.json.gz ]; then exit 0; fi
           D=$(mktemp -d)
-          cp reports/data.json "$D"/
+          [ -f reports/data.json ] && cp reports/data.json "$D"/
           [ -f reports/history.json ] && cp reports/history.json "$D"/
+          [ -f reports/crawl-state.json.gz ] && cp reports/crawl-state.json.gz "$D"/
+          [ -n "$(ls -A "$D")" ] || exit 0
           cd "$D"
           git init -q -b data
           git config user.name "github-actions[bot]"
@@ -87,10 +92,21 @@ jobs:
           git commit -qm "Data laporan $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
 
-      - name: Simpan laporan sebagai artifact (30 hari)
+      - name: Simpan laporan sebagai artifact (7 hari)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: laporan-${{ github.run_number }}
-          path: reports/
-          retention-days: 30
+          path: reports/laporan-web-um_*.xlsx
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Kirim heartbeat atau alert kegagalan ke Telegram
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_TRIGGER: ${{ github.event_name == 'schedule' && github.event.schedule || inputs.trigger || 'manual' }}
+        run: node scripts/send-heartbeat.js

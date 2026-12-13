@@ -437,10 +437,22 @@ export function telegramSummary(results, meta, changes = null) {
     const lh = r.lighthouse && !r.lighthouse.error ? ` · perf ${r.lighthouse.performance}` : '';
     L.push(`${icon} ${esc(r.site.name)}: ${s ?? 'tidak dinilai'}${lh}`);
   }
+
   L.push('', '📎 Detail lengkap di file Excel.');
-  let text = L.join('\n');
-  if (text.length > 4000) text = text.slice(0, 3990) + '\n…';
-  return text;
+  const sheetUrl = String(meta.spreadsheetUrl || '');
+  if (/^https:\/\/docs\.google\.com\/spreadsheets\//.test(sheetUrl)) {
+    L.push(`📊 <a href="${esc(sheetUrl)}">Buka Google Sheets</a>`);
+  }
+
+  const limit = 3900;
+  const suffix = '\n… Ringkasan dipotong; buka file Excel untuk detail lengkap.';
+  const lines = [];
+  for (const line of L) {
+    const next = [...lines, line].join('\n');
+    if (next.length + suffix.length > limit) break;
+    lines.push(line);
+  }
+  return lines.length === L.length ? lines.join('\n') : `${lines.join('\n')}${suffix}`;
 }
 
 export function telegramEventAlert(events, meta) {

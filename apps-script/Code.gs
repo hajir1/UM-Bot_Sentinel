@@ -1,5 +1,6 @@
 const ISSUE_SHEET_NAME = 'Masalah';
 const HISTORY_SHEET_NAME = 'Riwayat';
+const ISSUE_INDEX_SHEET_NAME = 'Issue_Index';
 const ISSUE_HEADERS = [
   'No',
   'Tingkat',
@@ -79,6 +80,34 @@ function issueFromRow_(row, columns) {
   };
 }
 
+function monthlySheetName_(prefix, date = new Date()) {
+  return `${prefix}-${Utilities.formatDate(date, 'Asia/Jakarta', 'yyyy-MM')}`;
+}
+
+function backfillIssueIndex_(spreadsheet, indexSheet) {
+  if (indexSheet.getLastRow() > 1) return;
+  const keys = new Set();
+  for (const sheet of spreadsheet.getSheets()) {
+    if (sheet.getName() !== ISSUE_SHEET_NAME && !/^Masalah-\d{4}-\d{2}$/.test(sheet.getName())) continue;
+    const lastRow = sheet.getLastRow();
+    const lastColumn = sheet.getLastColumn();
+    if (lastRow < 2 || !lastColumn) continue;
+    const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0].map((value) => String(value || '').trim());
+    const columns = Object.fromEntries(headers.map((header, index) => [header, index]));
+    if (!['Situs', 'Kategori', 'Masalah', 'Detail', 'Halaman'].every((header) => header in columns)) continue;
+    const rows = sheet.getRange(2, 1, lastRow - 1, lastColumn).getValues();
+    for (const row of rows) {
+      if (normalizeText_(row[columns.Situs]) && normalizeText_(row[columns.Masalah])) {
+        keys.add(issueKey_(issueFromRow_(row, columns)));
+      }
+    }
+  }
+  if (keys.size) {
+    indexSheet.getRange(2, 1, keys.size, 1).setValues([...keys].map((key) => [key]));
+  }
+  if (!indexSheet.isSheetHidden()) indexSheet.hideSheet();
+}
+
 function doPost(event) {
   try {
     const body = JSON.parse(event.postData.contents);
@@ -96,21 +125,21 @@ function doPost(event) {
     }
 
     const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
-    const issueSheet = getOrCreateSheet_(spreadsheet, ISSUE_SHEET_NAME);
+    const issueSheet = getOrCreateSheet_(spreadsheet, monthlySheetName_(ISSUE_SHEET_NAME));
     const issueHeaders = ensureHeaders_(issueSheet, ISSUE_HEADERS);
     const columns = Object.fromEntries(issueHeaders.map((header, index) => [header, index]));
     const lastRow = issueSheet.getLastRow();
-    const existingRows = lastRow > 1
-      ? issueSheet.getRange(2, 1, lastRow - 1, issueHeaders.length).getValues()
+    const indexSheet = getOrCreateSheet_(spreadsheet, ISSUE_INDEX_SHEET_NAME);
+    ensureHeaders_(indexSheet, ['Key']);
+    backfillIssueIndex_(spreadsheet, indexSheet);
+    const indexLastRow = indexSheet.getLastRow();
+    const existingKeys = indexLastRow > 1
+      ? indexSheet.getRange(2, 1, indexLastRow - 1, 1).getValues().flat()
       : [];
-    const existing = new Set();
-
-    for (const row of existingRows) {
-      const key = issueKey_(issueFromRow_(row, columns));
-      existing.add(key);
-    }
+    const existing = new Set(existingKeys);
 
     const addedRows = [];
+    const addedKeys = [];
     let skippedDuplicates = 0;
     for (const issue of body.issues) {
       const key = issueKey_(issue);
@@ -131,6 +160,7 @@ function doPost(event) {
       row[columns['Saran Perbaikan']] = normalizeText_(issue.saran);
       row[columns.Ditemukan] = new Date();
       addedRows.push(row);
+      addedKeys.push([key]);
       existing.add(key);
     }
 
@@ -138,15 +168,18 @@ function doPost(event) {
       const firstAddedRow = lastRow + 1;
       issueSheet.getRange(firstAddedRow, 1, addedRows.length, issueHeaders.length).setValues(addedRows);
       const statusColumn = columns.Status + 1;
-      if (lastRow > 1) {
-        const validation = issueSheet.getRange(lastRow, statusColumn).getDataValidation();
-        if (validation) {
-          issueSheet.getRange(firstAddedRow, statusColumn, addedRows.length, 1).setDataValidation(validation);
-        }
-      }
+      const validation = lastRow > 1
+        ? issueSheet.getRange(lastRow, statusColumn).getDataValidation()
+        : null;
+      const statusValidation = validation || SpreadsheetApp.newDataValidation()
+        .requireValueInList(['Baru', 'Dalam proses', 'Selesai'], true)
+        .setAllowInvalid(false)
+        .build();
+      issueSheet.getRange(firstAddedRow, statusColumn, addedRows.length, 1).setDataValidation(statusValidation);
+      indexSheet.getRange(indexSheet.getLastRow() + 1, 1, addedKeys.length, 1).setValues(addedKeys);
     }
 
-    const historySheet = getOrCreateSheet_(spreadsheet, HISTORY_SHEET_NAME);
+    const historySheet = getOrCreateSheet_(spreadsheet, monthlySheetName_(HISTORY_SHEET_NAME));
     const historyHeaders = ensureHeaders_(historySheet, HISTORY_HEADERS);
     const historyRow = Array(historyHeaders.length).fill('');
     const historyColumns = Object.fromEntries(historyHeaders.map((header, index) => [header, index]));
@@ -163,6 +196,7 @@ function doPost(event) {
       ok: true,
       addedIssues: addedRows.length,
       skippedDuplicates,
+      spreadsheetUrl: spreadsheet.getUrl(),
     });
   } catch (error) {
     return jsonResponse_({ ok: false, error: String(error && error.message || error) });
@@ -175,7 +209,10 @@ function setupSpreadsheet() {
   if (!spreadsheetId) throw new Error('Atur Script Property SPREADSHEET_ID terlebih dahulu.');
 
   const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
-  ensureHeaders_(getOrCreateSheet_(spreadsheet, ISSUE_SHEET_NAME), ISSUE_HEADERS);
-  ensureHeaders_(getOrCreateSheet_(spreadsheet, HISTORY_SHEET_NAME), HISTORY_HEADERS);
+  ensureHeaders_(getOrCreateSheet_(spreadsheet, monthlySheetName_(ISSUE_SHEET_NAME)), ISSUE_HEADERS);
+  ensureHeaders_(getOrCreateSheet_(spreadsheet, monthlySheetName_(HISTORY_SHEET_NAME)), HISTORY_HEADERS);
+  const indexSheet = getOrCreateSheet_(spreadsheet, ISSUE_INDEX_SHEET_NAME);
+  ensureHeaders_(indexSheet, ['Key']);
+  backfillIssueIndex_(spreadsheet, indexSheet);
   Logger.log(`Spreadsheet siap: ${spreadsheet.getUrl()}`);
 }

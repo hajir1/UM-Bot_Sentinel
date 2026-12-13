@@ -44,6 +44,8 @@ export function startMockServer(port = 8099) {
       return send(200, page(u.slice(1, -1), '<p>Halaman menu</p>'));
     if (u === '/long-title/')
       return send(200, page('Judul contoh yang sengaja dibuat lebih dari enam puluh lima karakter untuk pengujian', '<p>Halaman uji judul.</p>'));
+    if (u === '/long-description/')
+      return send(200, page('Halaman uji meta description', '<p>Halaman uji meta description.</p>', `<meta name="description" content="${'Deskripsi panjang yang telah disetujui tim untuk tetap dianggap aman. '.repeat(4)}">`));
     if (SITEMAP_PAGES.includes(u))
       return send(200, page(`Sitemap ${u}`, '<p>Halaman berita dari sitemap</p>'));
     if (u === '/profil/') return send(200, page('Profil', '<p>Profil</p><h1>H1 kedua</h1>'));

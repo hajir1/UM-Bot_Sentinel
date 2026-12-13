@@ -40,6 +40,7 @@ sites:
     url: https://um.ac.id/
     tier: 1
     maxPages: 40
+    crawlMaxPages: 7000
   - name: FMIPA
     url: https://fmipa.um.ac.id/
     tier: 2

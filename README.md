@@ -11,7 +11,7 @@ Bot ini memantau kesehatan website Universitas Negeri Malang. Hasilnya dikirim k
 | Ketersediaan | Situs bisa diakses atau tidak, kode HTTP, waktu respons, dan redirect ke domain lain |
 | Bug | Halaman 404/500, teks error PHP/WordPress, link rusak (internal dan eksternal), gambar rusak |
 | Performa | Waktu respons server, dan pada mode lengkap Lighthouse mobile beranda (3 kali; nilai median dan rentang min–max untuk skor, LCP, CLS, TBT, dan metrik lainnya) |
-| SEO teknis | Title, panjang meta description, H1, canonical, noindex, robots.txt, sitemap, viewport, lang, alt gambar, judul kembar |
+| SEO teknis | Title, keberadaan meta description (panjangnya dicatat sebagai informasi dan tidak dianggap masalah), H1, canonical, noindex, robots.txt, sitemap, viewport, lang, alt gambar, judul kembar |
 | Keamanan (pasif) | SSL (valid dan sisa hari), redirect http ke https, security header, versi server/WordPress yang terlihat, mixed content, readme.html, directory listing |
 | Pemeliharaan | WordPress belum versi terbaru, SSL hampir habis |
 | Branding | Favicon, og:image/og:title (pratinjau saat dibagikan di medsos), tahun copyright footer yang usang, **konten tidak diperbarui > 30/90 hari** (dari sitemap) |
@@ -33,7 +33,7 @@ Isi file Excel:
 |---|---|---|
 | **cepat** | Maksimum `maxPages` halaman, 80 link, dan 40 gambar per situs. Prioritas halaman: beranda → menu navigasi dan submenu → `newestSitemapPages` terbaru → tautan beranda lain jika slot masih tersedia. | 5–10 menit |
 | **lengkap** | Prioritas halaman sama seperti cepat, ditambah Lighthouse beranda (3 kali, nilai median) | 10–20 menit |
-| **penuh** | **Crawl semua halaman**: URL sitemap ditambah halaman yang ditemukan lewat link internal, hingga batas `crawlMaxPages` per situs (saat ini 9.000; Journal UM memiliki batas khusus). Link dan gambar pada halaman tersebut ikut dicek. | Bergantung jumlah halaman |
+| **penuh** | **Crawl semua halaman**: URL sitemap ditambah halaman yang ditemukan lewat link internal, hingga batas `crawlMaxPages` per situs (default 9.000; UM 7.000 dan Journal UM 300). Link dan gambar pada halaman tersebut ikut dicek. | Bergantung jumlah halaman |
 
 Di mode cepat/lengkap, semua halaman menu statis di HTML beranda didahulukan daripada halaman sitemap. Jika batas `maxPages` menghalangi sebagian menu, jumlah menu yang belum dicek tercatat di Ringkasan dan data laporan. Link menu ke host/subdomain lain tetap diuji sebagai link, tetapi tidak ikut dicrawl sebagai halaman internal; jumlahnya juga dicatat. Deteksi otomatis mencakup elemen `nav`, `header`, dan menu WordPress/submenu yang ada di HTML. Dropdown yang baru dibuat setelah JavaScript berjalan tidak terdeteksi.
 
@@ -47,14 +47,14 @@ URL ber-query, ber-anchor, `mailto:`, `tel:`, dan path `/cdn-cgi/` diabaikan. Ca
 | 2 | FMIPA, FEB, FT, FIK, FIS, FPsi, FV, FK, FIP, Sastra, Pascasarjana |
 | 3 | Sustainability, LP2M, PMB / Seleksi, Warta UM, Journal UM |
 
-Saat ini jadwal otomatis hanya memeriksa Tier 1:
+Jadwal otomatis menjalankan scan ringan untuk semua situs dan crawl penuh hanya untuk UM (Tier 1):
 
 | WIB | Mode | Tier |
 |---|---|---|
-| 06:00 setiap hari | **lengkap** | 1 |
-| Minggu 01:00 | **penuh** | 1 |
+| 00:00, 08:00, 16:00 setiap hari | **cepat**, maksimal 100 halaman total | semua |
+| Minggu 01:00 | **penuh**, maksimal 7.000 halaman | 1 |
 
-Jadwal GitHub bisa terlambat 5 sampai 30 menit. Run manual tanpa tier/nama situs memeriksa semua situs. Jika `only` dan `tier` digunakan bersamaan, bot memeriksa irisan keduanya.
+Jadwal GitHub bisa terlambat 5 sampai 30 menit. Batas 100 halaman dibagi rata ke situs yang dipilih (menghormati batas per situs yang lebih kecil). Run manual tanpa tier/nama situs memeriksa semua situs; mode penuh dari Telegram dibatasi ke UM. Jika `only` dan `tier` digunakan bersamaan, bot memeriksa irisan keduanya.
 
 ## Cara pasang (sekali saja)
 
@@ -75,8 +75,9 @@ Buka repo, lalu **Settings → Secrets and variables → Actions → New reposit
 - `TELEGRAM_CHAT_ID`: chat id. Kalau tujuannya lebih dari satu, pisahkan dengan koma, misalnya `12345,-100987654`.
 - `MONITOR_HEADER` (opsional): header whitelist dari UPT TIK, misalnya `X-UM-Monitor: abc123`.
 - `SHEETS_WEB_APP_URL` dan `SHEETS_WEB_APP_TOKEN`: untuk mengirim temuan dan skor ringkas pada mode penuh; temuan yang berlaku pada banyak halaman dikirim sebagai satu baris per URL, sedangkan setiap link/gambar rusak dibuat satu baris per item; temuan identik tidak ditambahkan ulang tanpa memandang status.
+- `SHEETS_SPREADSHEET_URL` (opsional): tautan spreadsheet untuk disertakan pada ringkasan Telegram jika Web App Apps Script belum mengembalikan tautan.
 
-Untuk Google Sheets, salin isi [apps-script/Code.gs](./apps-script/Code.gs) ke project Apps Script yang terhubung ke spreadsheet. Temuan dicocokkan berdasarkan situs, kategori, masalah, detail, dan URL halaman (awalan lama `[Muncul lagi]` diabaikan), lalu duplikat dilewati tanpa memandang statusnya. Tambahkan Script Properties `SPREADSHEET_ID` dan `CHERIO_SHARED_TOKEN`, jalankan `setupSpreadsheet()` sekali, lalu deploy ulang sebagai Web App (Execute as: Me; akses: Anyone). Simpan URL `/exec` dan token yang sama sebagai GitHub Actions secrets di atas. Jangan menaruh token di kode atau membagikannya ke chat.
+Untuk Google Sheets, salin isi [apps-script/Code.gs](./apps-script/Code.gs) ke project Apps Script yang terhubung ke spreadsheet. Temuan disimpan pada tab bulanan `Masalah-YYYY-MM` dan riwayat pada `Riwayat-YYYY-MM`; tab tersembunyi `Issue_Index` menjaga deduplikasi lintas bulan. Temuan dicocokkan berdasarkan situs, kategori, masalah, detail, dan URL halaman (awalan lama `[Muncul lagi]` diabaikan), lalu duplikat dilewati tanpa memandang statusnya. Tambahkan Script Properties `SPREADSHEET_ID` dan `CHERIO_SHARED_TOKEN`, jalankan `setupSpreadsheet()` sekali untuk menyiapkan tab dan indeks dari data lama, lalu deploy ulang sebagai Web App (Execute as: Me; akses: Anyone). Simpan URL `/exec` dan token yang sama sebagai GitHub Actions secrets di atas. Jangan menaruh token di kode atau membagikannya ke chat.
 
 Lalu buka **Settings → Actions → General → Workflow permissions** dan pilih **Read and write permissions**. Izin ini dibutuhkan untuk menyimpan data dashboard ke branch `data`.
 
@@ -133,7 +134,9 @@ sites:
     #   - https://um.ac.id/kontak/
 ```
 
-`maxPages` mencakup beranda. `pinnedPages` diprioritaskan setelah link menu; situs lain yang dicantumkan sebagai pin akan dicek sebagai halaman pilihan, tetapi tidak diikuti untuk crawl internal. Mode penuh tetap mengikuti sitemap dan link internal hingga `crawlMaxPages`.
+`maxPages` mencakup beranda. `pinnedPages` diprioritaskan setelah link menu; situs lain yang dicantumkan sebagai pin akan dicek sebagai halaman pilihan, tetapi tidak diikuti untuk crawl internal. Mode penuh tetap mengikuti sitemap dan link internal hingga `crawlMaxPages`; UM dibatasi 7.000 halaman.
+
+Pada mode penuh, progres situs disimpan terkompresi ke `crawl-state.json.gz` di branch `data` setiap 200 halaman. Jika job terhenti/timeout, run penuh berikutnya melanjutkan antrean tersimpan, bukan mengulang seluruh crawl. Crawl diproses berurutan dalam batch checkpoint 200 halaman (bukan matrix paralel), agar link baru yang ditemukan tetap masuk antrean dan beban ke server terkendali.
 
 ## Suppression, alert, dan deteksi pasif
 
@@ -143,9 +146,9 @@ sites:
 
 ## Perintah Telegram melalui Cloudflare Worker
 
-Worker opsional berada di [`worker/`](./worker/). Ikuti [petunjuk deploy Worker](./worker/README.md) untuk mengatur webhook, whitelist chat/user, secret, token GitHub dengan izin minimum, dan menu BotFather. Perintah yang tersedia: `/cepat`, `/lengkap`, `/penuh` (memerlukan konfirmasi), `/um`, `/fakultas`, `/lainnya`, `/cek <nama situs> [mode]`, `/status`, `/laporan`, dan `/help`. Worker menolak dispatch baru jika ada run yang sedang berjalan atau mengantre.
+Worker opsional berada di [`worker/`](./worker/). Ikuti [petunjuk deploy Worker](./worker/README.md) untuk mengatur webhook, whitelist chat/user, KV, secret, token GitHub dengan izin minimum, dan menu BotFather. Setiap pengguna mendapat maksimal 10 audit standar dan 1 crawl penuh UM per hari WIB, dengan jeda 60 detik. Worker menolak dispatch baru jika ada run yang sedang berjalan atau mengantre.
 
-Untuk pemantauan ketersediaan lebih rapat tanpa menambah kode ke bot, pertimbangkan **UptimeRobot** (layanan eksternal): pasang monitor HTTP untuk seluruh situs dengan interval 5 menit. Layanan eksternal ini hanya memberi sinyal uptime dan terpisah dari laporan Excel/Telegram bot.
+Untuk pemantauan ketersediaan lebih rapat, tambahkan monitor HTTP **UptimeRobot** untuk halaman penting dengan interval 15 menit. Pengaturan UptimeRobot dilakukan terpisah di layanan tersebut; ia hanya memberi sinyal uptime dan tidak menjalankan audit bot.
 
 ## Uji coba di komputer sendiri (sebelum ke GitHub Actions)
 
@@ -178,7 +181,7 @@ npm run dev:kirim -- --only FT   # 3) sama seperti dev, tapi laporan DIKIRIM ke 
 - Kalau Lighthouse tidak menemukan Chrome, isi `CHROME_PATH` di `.env`.
 
 ## Kuota GitHub Actions
-Perkiraan jadwal baru: sekitar 30 run harian mode lengkap × 10–20 menit ditambah 4 run mingguan mode penuh × 60–180 menit, yaitu kira-kira **540–1.320 menit per bulan** sebelum run manual. Jika kuota repo privat kamu masih 2.000 menit/bulan, perkiraan ini berada di bawah kuota tetapi run manual dan durasi aktual bisa menambah pemakaian. Kuota dapat berubah; durasi aktual tersedia di tab Actions dan riwayat dashboard. Tier 1 hanya satu situs, sehingga durasi run penuh mingguan biasanya lebih rendah daripada crawl semua 17 situs. Jika pemakaian mendekati batas, kurangi batas crawl atau jadwalkan run penuh lebih jarang.
+Jadwal rutin menjalankan sekitar 90 scan ringan (maksimum 100 halaman total per run) dan 4 crawl mingguan UM (maksimum 7.000 halaman) per bulan. Waktu Actions aktual bergantung respons situs, retry koneksi, dan Lighthouse yang tidak aktif pada mode cepat; pantau pemakaian menit di tab Actions. Pemanggilan manual/Telegram menambah pemakaian di luar jadwal. Batas GitHub Actions Free saat ini 2.000 menit per bulan untuk repository privat, tetapi angka dan pemakaian aktual dapat berubah.
 
-Hasil `data.json` dan `history.json` disimpan pada branch `data` (satu commit yang diperbarui), sedangkan Excel dan isi `reports/` hanya diunggah sebagai artifact Actions dengan masa simpan 30 hari. File Excel tidak disimpan di branch utama.
+Hasil `data.json`, `history.json`, dan progres crawl disimpan pada branch `data`. Hanya file Excel yang diunggah sebagai artifact Actions, dengan masa simpan 7 hari. File Excel tidak disimpan di branch utama.
 

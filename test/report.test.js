@@ -18,6 +18,16 @@ test('Telegram summary always reports the ignored count', () => {
   assert.match(summary, /Temuan diabaikan: <b>0<\/b>/);
 });
 
+test('Telegram summary links to Google Sheets when the full-run report URL is available', () => {
+  const summary = telegramSummary([], {
+    mode: 'crawl penuh',
+    waktuWib: '01 Jan 2026',
+    spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/example/edit',
+  });
+  assert.match(summary, /Buka Google Sheets/);
+  assert.match(summary, /https:\/\/docs\.google\.com\/spreadsheets\/d\/example\/edit/);
+});
+
 test('workbook shows Lighthouse metric ranges and changed crawl coverage', async () => {
   const wb = await buildWorkbook([{
     site: { name: 'UM', url: 'https://um.example/' },
