@@ -10,7 +10,7 @@ test('dashboard data preserves page-selection and coverage metadata', () => {
     site: { name: 'UM', url: 'https://um.example/' },
     status: 'UP',
     issues: [],
-    pages: [{ url: 'https://um.example/' }],
+    pages: [{ url: 'https://um.example/', title: 'Beranda UM', textLength: 120, contentHash: 'sha256-example' }],
     links: [],
     images: [],
     menuPagesNotChecked: 2,
@@ -25,6 +25,18 @@ test('dashboard data preserves page-selection and coverage metadata', () => {
   assert.equal(data.sites[0].scopePages, 1);
   assert.equal(data.sites[0].menuPagesNotChecked, 2);
   assert.equal(data.sites[0].externalMenuLinks, 1);
+  assert.deepEqual(data.pages[0], {
+    situs: 'UM',
+    url: 'https://um.example/',
+    status: undefined,
+    ms: undefined,
+    title: 'Beranda UM',
+    h1: '',
+    desc: '',
+    textLength: 120,
+    contentHash: 'sha256-example',
+    from: '',
+  });
 });
 
 test('partial data merging preserves unchecked sites and their findings', () => {

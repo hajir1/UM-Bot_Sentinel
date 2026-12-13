@@ -45,11 +45,11 @@ export function buildDashboardData(results, meta) {
     issues: results.flatMap((r) => r.issues),
     broken: results.flatMap((r) => [
       ...r.links.filter((l) => l.broken).map((l) => ({ situs: r.site.name, jenis: l.internal ? 'Link internal' : 'Link eksternal', url: l.url, status: l.status || 0, error: l.error, teks: l.text, sumber: l.source })),
-      ...r.images.filter((i) => i.broken).map((i) => ({ situs: r.site.name, jenis: 'Gambar', url: i.url, status: i.status || 0, error: i.error, teks: '', sumber: i.source })),
+      ...r.images.filter((i) => i.broken).map((i) => ({ situs: r.site.name, jenis: 'Gambar', url: i.url, status: i.status || 0, contentType: i.contentType || '', error: i.error, teks: '', sumber: i.source })),
       ...r.pages.filter((p) => p.status === 0 || p.status >= 400).map((p) => ({ situs: r.site.name, jenis: 'Halaman error', url: p.url, status: p.status || 0, error: p.error || '', teks: '', sumber: p.from || '' })),
     ]),
     pages: results.flatMap((r) =>
-      r.pages.map((p) => ({ situs: r.site.name, url: p.url, status: p.status, ms: p.ms, title: p.title || '', h1: p.h1Count ?? '', desc: p.desc ?? '', from: p.from || '' }))
+      r.pages.map((p) => ({ situs: r.site.name, url: p.url, status: p.status, ms: p.ms, title: p.title || '', h1: p.h1Count ?? '', desc: p.desc ?? '', textLength: p.textLength ?? 0, contentHash: p.contentHash || '', from: p.from || '' }))
     ),
     security: results.map((r) => ({ situs: r.site.name, ssl: r.ssl?.ok ? { days: r.ssl.daysLeft, validTo: r.ssl.validTo, issuer: r.ssl.issuer } : null, ...(({ httpRedirect, hsts, csp, xfo, xcto, referrer, server, poweredBy, generator, wpVersion, isWordPress }) => ({ httpRedirect, hsts: !!hsts, csp: !!csp, xfo: !!xfo || /frame-ancestors/i.test(csp || ''), xcto: !!xcto, referrer: !!referrer, server: [server, poweredBy].filter(Boolean).join(' | '), generator, wpVersion, isWordPress: !!isWordPress }))(r.security || {}), robots: r.robots || '', sitemap: r.sitemap || '' })),
   };

@@ -12,21 +12,64 @@ function toSheetIssue(issue) {
   };
 }
 
-function toSheetIssues(issue) {
+function detailForPage(issue, page) {
+  if (issue.masalah === 'Judul halaman kembar') {
+    const title = String(issue.detail || '').match(/^"([\s\S]*?)"\s*→/);
+    if (title) return `Judul yang sama: ${title[1]}`;
+  }
+  const line = String(issue.detail || '').split(/\r?\n/).find((value) => value.includes(page));
+  return line ? line.replace(page, '').replace(/^\s*→?\s*/, '').trim() : '';
+}
+
+function toSheetIssues(issue, result) {
   const row = toSheetIssue(issue);
+  if (issue.kategori === 'Bug' && /^\d+ link rusak\b/.test(issue.masalah)) {
+    const brokenLinks = (result.links || []).filter((link) => link.broken);
+    if (brokenLinks.length) {
+      return brokenLinks.map((link) => {
+        const status = link.status ? `HTTP ${link.status}` : link.error || 'status tidak diketahui';
+        const text = link.text ? `\nTeks link: ${link.text}` : '';
+        return {
+          ...row,
+          masalah: `Link ${link.internal ? 'internal' : 'eksternal'} rusak`,
+          detail: `${link.url} [${status}]${text}`,
+          halaman: link.source || row.halaman,
+          saran: 'Perbaiki URL atau ubah/hapus link pada halaman sumber.',
+        };
+      });
+    }
+  }
+  if (issue.kategori === 'Bug' && /^\d+ gambar rusak\b/.test(issue.masalah)) {
+    const brokenImages = (result.images || []).filter((image) => image.broken);
+    if (brokenImages.length) {
+      return brokenImages.map((image) => {
+        const status = image.status ? `HTTP ${image.status}` : image.error || 'status tidak diketahui';
+        return {
+          ...row,
+          masalah: 'Gambar rusak',
+          detail: `${image.url} [${status}; ${image.contentType || 'content-type tidak diketahui'}]`,
+          halaman: image.source || row.halaman,
+          saran: 'Unggah ulang gambar atau perbaiki URL-nya.',
+        };
+      });
+    }
+  }
+
   const pages = [...new Set(issue.pageUrls || [])].filter(Boolean);
   if (!pages.length) return [row];
 
   return pages.map((halaman) => ({
     ...row,
     masalah: row.masalah.replace(/\s+\(\d+ halaman\)$/, ''),
-    detail: '',
+    detail: detailForPage(issue, halaman),
     halaman,
   }));
 }
 
 export function buildGoogleSheetsPayload(results, meta, token) {
-  const issues = results.flatMap((result) => result.issues.flatMap(toSheetIssues));
+  const issues = results.flatMap((result) =>
+    result.issues.flatMap((issue) => toSheetIssues(issue, result))
+  );
   const scores = results
     .map((result) => healthScore(result.issues, result.status))
     .filter((score) => Number.isFinite(score));

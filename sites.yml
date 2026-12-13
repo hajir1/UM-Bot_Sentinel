@@ -15,6 +15,7 @@ settings:
   timeoutMs: 20000      # batas waktu satu request (ms)
   slowMs: 3000          # beranda dianggap lambat jika respons > ini (ms)
   sslWarnDays: 30       # peringatan jika SSL habis dalam N hari
+  contentChangeThreshold: 0.6 # ambang perubahan panjang teks relatif (60%) untuk deteksi perubahan konten
   # Batas untuk mode "penuh" (crawl mingguan semua halaman)
   crawlMaxPages: 9000   # halaman per situs
   crawlMaxLinks: 4000   # link per situs

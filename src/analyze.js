@@ -1,5 +1,6 @@
 // Analisis isi HTML satu halaman: SEO, branding, konten error, mixed content.
 import * as cheerio from 'cheerio';
+import { createHash } from 'node:crypto';
 
 const ERROR_TEXT =
   /(fatal error|parse error|warning:\s.{0,200}on line \d+|error establishing a database connection|there has been a critical error|database error|404 not found|halaman tidak ditemukan|page not found|nothing found|tidak ditemukan apa pun)/i;
@@ -51,6 +52,9 @@ export function analyzePage(html, pageUrl, suspiciousConfig = {}, navSelectorOve
       return null;
     }
   };
+  const enabled = (name) => suspiciousConfig.patterns?.[name] !== false;
+  const evidence = (source, index, length) =>
+    source.slice(Math.max(0, index - 40), Math.min(source.length, index + length + 40)).replace(/\s+/g, ' ').slice(0, 120);
   const hiddenLinks = [];
   $('a[href]').each((_, el) => {
     const raw = ($(el).attr('href') || '').trim();
@@ -80,6 +84,46 @@ export function analyzePage(html, pageUrl, suspiciousConfig = {}, navSelectorOve
     const url = externalUrl($(el).attr('src') || '');
     if (url && new URL(url).hostname.toLowerCase() !== 'static.cloudflareinsights.com') externalEmbeds.push(url);
   });
+  const badInline = [];
+  $('script:not([src])').each((_, el) => {
+    const source = $(el).text();
+    const patterns = [
+      ['evalAtob', /eval\s*\(\s*atob\s*\(/gi],
+      ['documentWriteUnescape', /document\.write\s*\(\s*unescape\s*\(/gi],
+      ['longFromCharCode', /String\.fromCharCode\s*\(([^)]{80,})\)/gi],
+      ['longBase64', /["'`]([A-Za-z0-9+/]{256,}={0,2})["'`]/g],
+    ];
+    for (const [name, pattern] of patterns) {
+      if (!enabled(name)) continue;
+      for (const match of source.matchAll(pattern)) {
+        badInline.push({ pattern: name, evidence: evidence(source, match.index, match[0].length) });
+      }
+    }
+    if (enabled('externalRedirect')) {
+      const redirects = /(?:window\.)?location(?:\.href)?\s*=\s*['"](https?:\/\/[^'"]+)['"]/gi;
+      for (const match of source.matchAll(redirects)) {
+        if (externalUrl(match[1])) badInline.push({ pattern: 'externalRedirect', evidence: evidence(source, match.index, match[0].length) });
+      }
+    }
+  });
+  const metaRefresh = [];
+  if (enabled('metaRefresh')) {
+    $('meta[http-equiv]').each((_, el) => {
+      if (($(el).attr('http-equiv') || '').trim().toLowerCase() !== 'refresh') return;
+      const content = $(el).attr('content') || '';
+      const match = content.match(/(?:^|;)\s*url\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;]+))/i);
+      const url = externalUrl((match?.[1] || match?.[2] || match?.[3] || '').trim());
+      if (url && /^https?:/i.test(url)) metaRefresh.push({ url, evidence: content.slice(0, 120) });
+    });
+  }
+  const externalForms = [];
+  if (enabled('externalForms')) {
+    $('form[action]').each((_, el) => {
+      const action = ($(el).attr('action') || '').trim();
+      const url = externalUrl(action);
+      if (url && /^https?:/i.test(url)) externalForms.push({ url, evidence: action.slice(0, 120) });
+    });
+  }
 
   // Mixed content: sumber http:// di halaman https://
   const mixed = [];
@@ -92,9 +136,15 @@ export function analyzePage(html, pageUrl, suspiciousConfig = {}, navSelectorOve
 
   // Link & gambar
   const validLink = (raw) => {
-    if (!raw || /^(mailto:|tel:|javascript:|#|data:|whatsapp:)/i.test(raw) || /[?#]/.test(raw) || /\/cdn-cgi\//i.test(raw)) return null;
+    if (!raw || /^(mailto:|tel:|javascript:|#|data:|whatsapp:)/i.test(raw) || /\/cdn-cgi\//i.test(raw)) return null;
     const url = absolute(raw, pageUrl);
-    return url && /^https?:/.test(url) ? url : null;
+    if (!url || !/^https?:/i.test(url)) return null;
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    const internal = host === pageHost || host === 'um.ac.id' || host.endsWith('.um.ac.id');
+    const tracking = [...parsed.searchParams.keys()].some((key) => /^(utm_.*|fbclid|gclid)$/i.test(key));
+    if (!internal && parsed.search && tracking) return null;
+    return url;
   };
   const links = [];
   $('a[href]').each((_, el) => {
@@ -109,17 +159,56 @@ export function analyzePage(html, pageUrl, suspiciousConfig = {}, navSelectorOve
     : $(defaultNavSelector);
   const navLinks = [...new Set(navElements.map((_, el) => validLink(($(el).attr('href') || '').trim())).get().filter(Boolean))];
   const images = [];
+  const addImage = (raw, alt) => {
+    const value = (raw || '').trim();
+    if (!value || /\/cdn-cgi\//i.test(value)) return;
+    const abs = absolute(value, pageUrl);
+    if (!abs || !/^https?:/i.test(abs)) return;
+    const parsed = new URL(abs);
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    const internal = host === pageHost || host === 'um.ac.id' || host.endsWith('.um.ac.id');
+    const tracking = [...parsed.searchParams.keys()].some((key) => /^(utm_.*|fbclid|gclid)$/i.test(key));
+    if (!internal && parsed.search && tracking) return;
+    images.push({ url: abs, alt });
+  };
+  const addSrcset = (srcset, alt) => {
+    let candidate = '';
+    const candidates = [];
+    for (const character of srcset || '') {
+      if (character === ',') {
+        if (/^\s*data:/i.test(candidate) && !candidate.includes(',')) {
+          candidate += character;
+          continue;
+        }
+        candidates.push(candidate);
+        candidate = '';
+      } else {
+        candidate += character;
+      }
+    }
+    candidates.push(candidate);
+    for (const item of candidates) addImage(item.trim().split(/\s+/)[0], alt);
+  };
   $('img').each((_, el) => {
-    const raw = ($(el).attr('src') || $(el).attr('data-src') || $(el).attr('data-lazy-src') || '').trim();
-    if (!raw || raw.startsWith('data:') || /[?#]/.test(raw) || /\/cdn-cgi\//i.test(raw)) return;
-    const abs = absolute(raw, pageUrl);
-    if (abs && /^https?:/.test(abs)) images.push({ url: abs, alt: $(el).attr('alt') });
+    const alt = $(el).attr('alt');
+    for (const attr of ['src', 'data-src', 'data-lazy-src']) addImage($(el).attr(attr), alt);
+    for (const attr of ['srcset', 'data-srcset']) addSrcset($(el).attr(attr), alt);
   });
-  const imgNoAlt = images.filter((i) => i.alt === undefined).length;
+  $('source[srcset], source[data-srcset]').each((_, el) => {
+    addSrcset($(el).attr('srcset'), undefined);
+    addSrcset($(el).attr('data-srcset'), undefined);
+  });
+  $('[style]').each((_, el) => {
+    const style = $(el).attr('style') || '';
+    for (const match of style.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi)) addImage(match[2], undefined);
+  });
+  const uniqueImages = [...new Map(images.map((image) => [image.url, image])).values()];
+  const imgNoAlt = $('img').filter((_, el) => $(el).attr('alt') === undefined).length;
 
   // Teks halaman (tanpa script/style) untuk deteksi error & tahun copyright
   $('script, style, noscript').remove();
   const text = $('body').text().replace(/\s+/g, ' ').trim();
+  const contentHash = createHash('sha256').update(text).digest('hex');
   const errMatch = text.match(ERROR_TEXT);
   const keywords = [...new Set((suspiciousConfig.keywords || [])
     .map((word) => String(word).trim())
@@ -155,11 +244,19 @@ export function analyzePage(html, pageUrl, suspiciousConfig = {}, navSelectorOve
     mixed: [...new Set(mixed)],
     links,
     navLinks,
-    images,
+    images: uniqueImages,
     imgNoAlt,
     errorText: errMatch ? errMatch[0] : '',
-    suspicious: { keywords, hiddenLinks, externalEmbeds: [...new Set(externalEmbeds)] },
+    suspicious: {
+      keywords,
+      hiddenLinks,
+      externalEmbeds: [...new Set(externalEmbeds)],
+      badInline,
+      metaRefresh,
+      externalForms,
+    },
     textLength: text.length,
+    contentHash,
     footerYear,
   };
 }

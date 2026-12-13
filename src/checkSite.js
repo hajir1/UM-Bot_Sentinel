@@ -358,6 +358,9 @@ export async function checkSite(site, settings, ctx = {}) {
       suspicious.keywords?.length ? `Kata kunci: ${suspicious.keywords.slice(0, 5).map((x) => `"${x.word}" — “…${x.context}…”`).join('; ')}` : '',
       suspicious.hiddenLinks?.length ? `Link asing tersembunyi: ${suspicious.hiddenLinks.slice(0, 5).map((x) => `${x.url}${x.text ? ` (${x.text})` : ''}`).join('; ')}` : '',
       suspicious.externalEmbeds?.length ? `Script/iframe asing: ${suspicious.externalEmbeds.slice(0, 5).join('; ')}` : '',
+      suspicious.badInline?.length ? `Script inline mencurigakan: ${suspicious.badInline.slice(0, 5).map((x) => `${x.pattern} (${x.evidence})`).join('; ')}` : '',
+      suspicious.metaRefresh?.length ? `Meta refresh ke domain asing: ${suspicious.metaRefresh.slice(0, 5).map((x) => `${x.url} (${x.evidence})`).join('; ')}` : '',
+      suspicious.externalForms?.length ? `Form ke domain asing: ${suspicious.externalForms.slice(0, 5).map((x) => `${x.url} (${x.evidence})`).join('; ')}` : '',
     ].filter(Boolean);
     if (indicators.length) {
       const isHome = url === home.url;
@@ -442,13 +445,16 @@ export async function checkSite(site, settings, ctx = {}) {
   await Promise.all(
     imgList.map(async (i) => {
       const r = await prb(i.url);
-      const broken = !r.ok ? true : r.status >= 400 && r.status !== 429 && r.status !== 403;
-      result.images.push({ ...i, status: r.status, error: r.error || '', broken });
+      const contentType = r.contentType || '';
+      const exempt = [403, 429].includes(r.status);
+      const notAnImage = r.status < 400 && !/^image\//i.test(contentType) && !/^application\/octet-stream(?:\s*;|$)/i.test(contentType);
+      const broken = !exempt && (!r.ok || r.status >= 400 || notAnImage);
+      result.images.push({ ...i, status: r.status, contentType, error: r.error || '', broken });
     })
   );
   const brokenImgs = result.images.filter((i) => i.broken);
   if (brokenImgs.length)
-    add('Sedang', 'Bug', `${brokenImgs.length} gambar rusak`, brokenImgs.slice(0, 10).map((i) => `${i.url} [${i.status || i.error}] di ${i.source}`).join('\n'), brokenImgs[0].source, 'Unggah ulang gambar atau perbaiki URL-nya.');
+    add('Sedang', 'Bug', `${brokenImgs.length} gambar rusak`, brokenImgs.slice(0, 10).map((i) => `${i.url} [${i.status || i.error}; ${i.contentType || 'content-type tidak diketahui'}] di ${i.source}`).join('\n'), brokenImgs[0].source, 'Unggah ulang gambar atau perbaiki URL-nya.');
 
   // ---------- 9. Pemeliharaan WordPress (hanya URL publik) ----------
   if (wpMatch || /wp-content/.test(home.body || '')) {
@@ -494,6 +500,8 @@ function pageRow(url, r, a) {
     noindex: a?.noindex || false,
     links: a?.links.length || 0,
     images: a?.images.length || 0,
+    contentHash: a?.contentHash || '',
+    textLength: a?.textLength ?? 0,
     error: a?.errorText || '',
   };
 }

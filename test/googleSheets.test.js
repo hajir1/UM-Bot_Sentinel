@@ -49,6 +49,59 @@ test('Google Sheets payload expands grouped findings into one actionable row per
   ]);
 });
 
+test('per-page duplicate-title findings retain the duplicated title in detail', () => {
+  const payload = buildGoogleSheetsPayload([{
+    status: 'UP',
+    issues: [{
+      ...issue,
+      masalah: 'Judul halaman kembar',
+      detail: '"Informasi Akademik" → https://um.example/a\nhttps://um.example/b',
+      pageUrls: ['https://um.example/a', 'https://um.example/b'],
+    }],
+  }], { modeKey: 'penuh' }, 'secret');
+
+  assert.deepEqual(payload.issues.map(({ detail, halaman }) => ({ detail, halaman })), [
+    { detail: 'Judul yang sama: Informasi Akademik', halaman: 'https://um.example/a' },
+    { detail: 'Judul yang sama: Informasi Akademik', halaman: 'https://um.example/b' },
+  ]);
+});
+
+test('Google Sheets payload expands broken-link and broken-image summaries into one row per error', () => {
+  const payload = buildGoogleSheetsPayload([{
+    status: 'UP',
+    issues: [
+      { ...issue, kategori: 'Bug', masalah: '2 link rusak (1 internal, 1 eksternal)', detail: 'summary' },
+      { ...issue, kategori: 'Bug', masalah: '1 gambar rusak', detail: 'summary' },
+    ],
+    links: [
+      { url: 'https://um.example/missing', internal: true, status: 404, broken: true, source: 'https://um.example/page/' },
+      { url: 'https://outside.example/missing', internal: false, status: 0, error: 'DNS gagal', broken: true, source: 'https://um.example/other/' },
+      { url: 'https://um.example/ok', internal: true, status: 200, broken: false, source: 'https://um.example/page/' },
+    ],
+    images: [
+      { url: 'https://um.example/missing.jpg', status: 404, contentType: 'text/html', broken: true, source: 'https://um.example/page/' },
+    ],
+  }], { modeKey: 'penuh' }, 'secret');
+
+  assert.deepEqual(payload.issues.map(({ masalah, detail, halaman }) => ({ masalah, detail, halaman })), [
+    {
+      masalah: 'Link internal rusak',
+      detail: 'https://um.example/missing [HTTP 404]',
+      halaman: 'https://um.example/page/',
+    },
+    {
+      masalah: 'Link eksternal rusak',
+      detail: 'https://outside.example/missing [DNS gagal]',
+      halaman: 'https://um.example/other/',
+    },
+    {
+      masalah: 'Gambar rusak',
+      detail: 'https://um.example/missing.jpg [HTTP 404; text/html]',
+      halaman: 'https://um.example/page/',
+    },
+  ]);
+});
+
 test('Google Sheets delivery requires credentials and reports rejected responses', async () => {
   await assert.rejects(
     sendFullRunToGoogleSheets({ url: '', token: 'secret', results: [], meta: { modeKey: 'penuh' } }),

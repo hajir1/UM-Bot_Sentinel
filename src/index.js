@@ -16,7 +16,7 @@ import { limiter, request, setExtraHeaders } from './http.js';
 import { buildWorkbook, telegramSummary, telegramEventAlert } from './report.js';
 import { sendReport, sendMessage } from './telegram.js';
 import { buildDashboardData, appendHistory, mergeData } from './dashboardData.js';
-import { compareIssues, eventAlerts } from './changes.js';
+import { compareIssues, detectContentChanges, eventAlerts } from './changes.js';
 import { applyIgnoreRules } from './ignore.js';
 import { selectSites } from './siteSelection.js';
 import { sendFullRunToGoogleSheets } from './googleSheets.js';
@@ -147,6 +147,10 @@ async function main() {
   try {
     prevData = JSON.parse(await readFile(path.join(outDir, 'data.json'), 'utf8'));
   } catch {}
+  for (const issue of detectContentChanges(prevData, checkedResults, settings.contentChangeThreshold ?? 0.6)) {
+    const result = checkedResults.find((item) => item.site.name === issue.situs);
+    if (result) result.issues.push(issue);
+  }
   const changes = compareIssues(prevData, checkedResults, meta);
   const events = eventAlerts(prevData, checkedResults, changes);
   const wb = await buildWorkbook(checkedResults, meta, changes, suppression);
@@ -192,7 +196,7 @@ async function main() {
         results: checkedResults,
         meta,
       });
-      console.log(`Google Sheets diperbarui: ${sheetResult.addedIssues} temuan baru.`);
+      console.log(`Google Sheets diperbarui: ${sheetResult.addedIssues} temuan baru, ${sheetResult.skippedDuplicates || 0} duplikat dilewati.`);
     } catch (e) {
       deliveryError = deliveryError || e;
       console.error('Laporan tersimpan, tetapi pengiriman ke Google Sheets gagal:', e.message);

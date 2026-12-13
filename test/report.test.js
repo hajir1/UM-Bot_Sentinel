@@ -26,7 +26,14 @@ test('workbook shows Lighthouse metric ranges and changed crawl coverage', async
     issues: [],
     pages: [],
     links: [],
-    images: [],
+    images: [{
+      url: 'https://um.example/broken.jpg',
+      source: 'https://um.example/',
+      status: 200,
+      contentType: 'text/html',
+      error: '',
+      broken: true,
+    }],
     lighthouse: {
       performance: 64,
       ranges: { performance: { min: 60, max: 68 } },
@@ -57,4 +64,8 @@ test('workbook shows Lighthouse metric ranges and changed crawl coverage', async
   const changes = wb.getWorksheet('Perubahan');
   assert.ok(changes.getSheetValues().flat().includes('CAKUPAN BERUBAH'));
   assert.ok(changes.getSheetValues().flat().some((value) => String(value).includes('tidak dihitung sebagai sudah diperbaiki')));
+
+  const broken = wb.getWorksheet('Link Rusak');
+  assert.ok(broken.getSheetValues().flat().includes('Content-Type'));
+  assert.ok(broken.getSheetValues().flat().includes('text/html'));
 });

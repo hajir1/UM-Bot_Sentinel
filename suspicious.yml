@@ -18,3 +18,12 @@ trustedDomains:
   - instagram.com
   - cloudflare.com
   - jsdelivr.net
+# Set false untuk menonaktifkan pemeriksaan pola tertentu.
+patterns:
+  evalAtob: true
+  documentWriteUnescape: true
+  longFromCharCode: true
+  longBase64: true
+  externalRedirect: true
+  metaRefresh: true
+  externalForms: true

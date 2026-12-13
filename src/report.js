@@ -262,10 +262,10 @@ export async function buildWorkbook(results, meta, changes = null, { ignored = [
   const broken = results.flatMap((r) => [
     ...r.pages.filter((p) => p.status === 0 || p.status >= 400).map((p) => ({ situs: r.site.name, jenis: 'Halaman error', url: p.url, status: p.status || 'gagal', error: p.error || '', teks: '', sumber: p.from || '' })),
     ...r.links.filter((l) => l.broken).map((l) => ({ situs: r.site.name, jenis: l.internal ? 'Link internal' : 'Link eksternal', url: l.url, status: l.status || 'gagal', error: l.error, teks: l.text, sumber: l.source })),
-    ...r.images.filter((i) => i.broken).map((i) => ({ situs: r.site.name, jenis: 'Gambar', url: i.url, status: i.status || 'gagal', error: i.error, teks: '', sumber: i.source })),
+    ...r.images.filter((i) => i.broken).map((i) => ({ situs: r.site.name, jenis: 'Gambar', url: i.url, status: i.status || 'gagal', contentType: i.contentType || '', error: i.error, teks: '', sumber: i.source })),
   ]);
   const wl = wb.addWorksheet('Link Rusak', { properties: { tabColor: { argb: C.highFg } } });
-  title(wl, 'LINK, GAMBAR & HALAMAN RUSAK', `${broken.length} temuan  •  "Ditemukan di" = halaman tempat link tersebut dipasang`, 8);
+  title(wl, 'LINK, GAMBAR & HALAMAN RUSAK', `${broken.length} temuan  •  "Ditemukan di" = halaman tempat link tersebut dipasang`, 9);
   table(wl, 4, [
     no,
     { header: 'Situs', key: 'situs', width: 15 },
@@ -273,6 +273,7 @@ export async function buildWorkbook(results, meta, changes = null, { ignored = [
     { header: 'URL Rusak', key: 'url', width: 55, link: true },
     { header: 'HTTP', key: 'status', width: 8, align: 'center' },
     { header: 'Keterangan Error', key: 'error', width: 28, wrap: true },
+    { header: 'Content-Type', key: 'contentType', width: 24, wrap: true },
     { header: 'Teks Link', key: 'teks', width: 24, wrap: true },
     { header: 'Ditemukan di', key: 'sumber', width: 50, link: true },
   ], broken, { freezeCols: 2, empty: 'Tidak ada link, gambar, atau halaman rusak. 🎉' });
